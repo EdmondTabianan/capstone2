@@ -129,34 +129,137 @@
 }
 
 /* =================================
-   RESPONSIVE TABLES
+   PURCHASE AND SALES CHARTS
 ================================= */
 
-.table-responsive {
+.data-chart {
     width: 100%;
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
+    min-width: 0;
 }
 
-.table-responsive table {
+.data-chart-caption {
+    margin: -5px 0 12px;
+    color: #718096;
+    font-size: 12px;
+}
+
+.data-chart-list {
+    display: flex;
+    flex-direction: column;
+    gap: 15px;
+    max-height: 430px;
+    overflow-y: auto;
+    padding-right: 4px;
+}
+
+.purchase-chart-item,
+.sales-chart-item {
+    min-width: 0;
+    padding-bottom: 12px;
+    border-bottom: 1px solid #edf0f5;
+}
+
+.data-chart-item-heading,
+.data-chart-item-values,
+.sales-chart-metrics {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.data-chart-item-heading {
+    font-size: 13px;
+}
+
+.data-chart-item-heading strong {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.data-chart-item-heading span,
+.data-chart-item-values,
+.sales-chart-metrics {
+    color: #718096;
+    font-size: 12px;
+}
+
+.data-chart-item-heading span {
+    flex-shrink: 0;
+}
+
+.data-chart-item-values {
+    margin: 6px 0;
+}
+
+.data-chart-item-values strong {
+    color: #354052;
+}
+
+.data-chart-track {
     width: 100%;
-    min-width: 480px;
-    border-collapse: collapse;
+    height: 8px;
+    overflow: hidden;
+    border-radius: 999px;
+    background: #edf1f7;
 }
 
-.table-responsive th,
-.table-responsive td {
-    padding: 13px 12px;
-    text-align: left;
-    font-size: 14px;
-    border-bottom: 1px solid #e8edf3;
-    white-space: nowrap;
+.data-chart-fill {
+    height: 100%;
+    min-width: 0;
+    border-radius: inherit;
 }
 
-.table-responsive th {
-    background: #f4f6fa;
-    color: #475569;
-    font-weight: 700;
+.purchase-chart-fill {
+    background: #4779ed;
+}
+
+.sales-chart-item .data-chart-track + .data-chart-track {
+    margin-top: 5px;
+}
+
+.stock-chart-fill {
+    background: #8aa8ed;
+}
+
+.sold-chart-fill {
+    background: #32c39f;
+}
+
+.sales-chart-legend {
+    display: flex;
+    gap: 16px;
+    margin: -5px 0 14px;
+    color: #718096;
+    font-size: 12px;
+}
+
+.sales-chart-legend span {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.sales-chart-legend i {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+}
+
+.sales-legend-stock {
+    background: #8aa8ed;
+}
+
+.sales-legend-sold {
+    background: #32c39f;
+}
+
+.empty-chart-message {
+    margin: 0;
+    padding: 24px 0;
+    color: #718096;
+    text-align: center;
+    font-size: 13px;
 }
 
 /* =================================

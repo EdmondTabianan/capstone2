@@ -1,0 +1,42 @@
+[
+  {
+    "id": "SUP-001",
+    "name": "Garment Corp",
+    "contact": "09123456789",
+    "address": "Quezon City",
+    "notes": "Regular supplier - Premium quality garments",
+    "status": "ACTIVE",
+    "bales": 1,
+    "spent": 3000
+  },
+  {
+    "id": "SUP-002",
+    "name": "Fashion Hub",
+    "contact": "09234567890",
+    "address": "Makati City",
+    "notes": "Trendy fashion items - Fast delivery",
+    "status": "ACTIVE",
+    "bales": 1,
+    "spent": 3000
+  },
+  {
+    "id": "SUP-003",
+    "name": "Textile Supplies",
+    "contact": "09345678901",
+    "address": "Manila",
+    "notes": "Bulk textile supplier - Wholesale prices",
+    "status": "ACTIVE",
+    "bales": 1,
+    "spent": 3000
+  },
+  {
+    "id": "SUP-004",
+    "name": "Clothing Wholesale",
+    "contact": "09456789012",
+    "address": "Pasig City",
+    "notes": "New supplier - Competitive pricing",
+    "status": "INACTIVE",
+    "bales": 1,
+    "spent": 3000
+  }
+]

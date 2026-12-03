@@ -6,7 +6,9 @@
       "category": "TOPS",
       "price": 150,
       "stocks": 100,
-      "sold": 80
+      "sold": 80,
+      "baleId": "B-001",
+      "supplier": "Garment Corp"
     },
     {
       "id": 2,
@@ -55,6 +57,16 @@
       "price": 320,
       "stocks": 50,
       "sold": 50
+    },
+    {
+      "id": 8,
+      "type": "T-SHIRT",
+      "category": "TOPS",
+      "price": 180,
+      "stocks": 35,
+      "sold": 10,
+      "baleId": "B-002",
+      "supplier": "Fashion Hub"
     }
   ],
   "incomeData": [

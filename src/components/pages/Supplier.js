@@ -1,53 +1,63 @@
 
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { X } from "lucide-react";
 import "../../assets/css/Suppliers.css";
+import {
+  getSuppliers,
+  saveSuppliers,
+} from "../../services.js/supplierService";
+
+const emptySupplierForm = {
+  name: "",
+  contact: "",
+  address: "",
+  notes: "",
+};
 
 function Supplier() {
-  const [suppliers, setSuppliers] = useState([
-    {
-      id: "SUP-001",
-      name: "Garment Corp",
-      contact: "09123456789",
-      address: "Quezon City",
-      notes: "Regular supplier - Premium quality garments",
-      status: "ACTIVE",
-      bales: 1,
-      spent: 3000,
-    },
-    {
-      id: "SUP-002",
-      name: "Fashion Hub",
-      contact: "09234567890",
-      address: "Makati City",
-      notes: "Trendy fashion items - Fast delivery",
-      status: "ACTIVE",
-      bales: 1,
-      spent: 3000,
-    },
-    {
-      id: "SUP-003",
-      name: "Textile Supplies",
-      contact: "09345678901",
-      address: "Manila",
-      notes: "Bulk textile supplier - Wholesale prices",
-      status: "ACTIVE",
-      bales: 1,
-      spent: 3000,
-    },
-    {
-      id: "SUP-004",
-      name: "Clothing Wholesale",
-      contact: "09456789012",
-      address: "Pasig City",
-      notes: "New supplier - Competitive pricing",
-      status: "INACTIVE",
-      bales: 1,
-      spent: 3000,
-    },
-  ]);
+  const [suppliers, setSuppliers] = useState([]);
+  const [loaded, setLoaded] = useState(false);
 
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("ALL");
+  const [showAddModal, setShowAddModal] = useState(false);
+  const [newSupplier, setNewSupplier] = useState(emptySupplierForm);
+  const [addError, setAddError] = useState("");
+
+  const handleCloseAdd = useCallback(() => {
+    setShowAddModal(false);
+    setNewSupplier(emptySupplierForm);
+    setAddError("");
+  }, []);
+
+  useEffect(() => {
+    if (!showAddModal) return undefined;
+
+    const handleKeyDown = (event) => {
+      if (event.key === "Escape") {
+        handleCloseAdd();
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [showAddModal, handleCloseAdd]);
+
+  useEffect(() => {
+    getSuppliers()
+      .then((data) => {
+        setSuppliers(data);
+        setLoaded(true);
+      })
+      .catch((error) => console.error("Unable to load suppliers:", error));
+  }, []);
+
+  useEffect(() => {
+    if (!loaded) return;
+
+    saveSuppliers(suppliers)
+      .catch((error) => console.error("Unable to save suppliers:", error));
+  }, [suppliers, loaded]);
 
   const totalSuppliers = suppliers.length;
 
@@ -77,31 +87,34 @@ function Supplier() {
     return matchesSearch && matchesStatus;
   });
 
-  // Add Supplier
-  const handleAdd = () => {
-    const name = window.prompt("Enter supplier name:");
-    if (!name || !name.trim()) return;
+  const handleOpenAdd = () => {
+    setNewSupplier(emptySupplierForm);
+    setAddError("");
+    setShowAddModal(true);
+  };
 
-    const contact = window.prompt("Enter contact number:");
-    if (contact === null) return;
+  const handleSaveSupplier = (event) => {
+    event.preventDefault();
+    const name = newSupplier.name.trim();
 
-    const address = window.prompt("Enter supplier address:");
-    if (address === null) return;
+    if (!name) {
+      setAddError("Supplier name cannot be empty.");
+      return;
+    }
 
-    const notes = window.prompt("Enter supplier notes:") || "No notes";
-
-    const newSupplier = {
+    const supplierToAdd = {
       id: `SUP-${String(Date.now()).slice(-6)}`,
-      name: name.trim(),
-      contact,
-      address,
-      notes,
+      name,
+      contact: newSupplier.contact.trim(),
+      address: newSupplier.address.trim(),
+      notes: newSupplier.notes.trim() || "No notes",
       status: "ACTIVE",
       bales: 0,
       spent: 0,
     };
 
-    setSuppliers((prev) => [...prev, newSupplier]);
+    setSuppliers((prev) => [...prev, supplierToAdd]);
+    handleCloseAdd();
   };
 
   // View Supplier
@@ -176,7 +189,7 @@ function Supplier() {
             <p>Manage supplier information and records</p>
           </div>
 
-          <button className="add-supplier-btn" onClick={handleAdd}>
+          <button className="add-supplier-btn" onClick={handleOpenAdd}>
             + Add Supplier
           </button>
         </div>
@@ -322,6 +335,117 @@ function Supplier() {
         </div>
 
       </div>
+
+      {showAddModal && (
+        <div className="supplier-modal-overlay" onClick={handleCloseAdd}>
+          <div
+            className="supplier-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="add-supplier-title"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="supplier-modal-header">
+              <div>
+                <h2 id="add-supplier-title">Add Supplier</h2>
+                <p>Enter the supplier's contact information.</p>
+              </div>
+              <button
+                type="button"
+                className="supplier-modal-close"
+                aria-label="Close modal"
+                onClick={handleCloseAdd}
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveSupplier}>
+              <label className="supplier-modal-field" htmlFor="supplier-name">
+                Supplier Name
+                <input
+                  id="supplier-name"
+                  type="text"
+                  value={newSupplier.name}
+                  onChange={(event) => {
+                    setNewSupplier((previous) => ({
+                      ...previous,
+                      name: event.target.value,
+                    }));
+                    setAddError("");
+                  }}
+                  autoFocus
+                  required
+                />
+              </label>
+
+              <label className="supplier-modal-field" htmlFor="supplier-contact">
+                Contact Number
+                <input
+                  id="supplier-contact"
+                  type="tel"
+                  value={newSupplier.contact}
+                  onChange={(event) =>
+                    setNewSupplier((previous) => ({
+                      ...previous,
+                      contact: event.target.value,
+                    }))
+                  }
+                />
+              </label>
+
+              <label className="supplier-modal-field" htmlFor="supplier-address">
+                Address
+                <input
+                  id="supplier-address"
+                  type="text"
+                  value={newSupplier.address}
+                  onChange={(event) =>
+                    setNewSupplier((previous) => ({
+                      ...previous,
+                      address: event.target.value,
+                    }))
+                  }
+                />
+              </label>
+
+              <label className="supplier-modal-field" htmlFor="supplier-notes">
+                Notes
+                <textarea
+                  id="supplier-notes"
+                  rows="3"
+                  value={newSupplier.notes}
+                  onChange={(event) =>
+                    setNewSupplier((previous) => ({
+                      ...previous,
+                      notes: event.target.value,
+                    }))
+                  }
+                />
+              </label>
+
+              {addError && (
+                <p className="supplier-modal-error" role="alert">
+                  {addError}
+                </p>
+              )}
+
+              <div className="supplier-modal-actions">
+                <button
+                  type="button"
+                  className="supplier-modal-secondary"
+                  onClick={handleCloseAdd}
+                >
+                  Cancel
+                </button>
+                <button type="submit" className="supplier-modal-primary">
+                  Save Supplier
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </section>
   );
 }

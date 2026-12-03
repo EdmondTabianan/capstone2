@@ -1,0 +1,82 @@
+[
+  {
+    "id": 1,
+    "type": "T-SHIRT",
+    "category": "TOPS",
+    "price": 150,
+    "stocks": 100,
+    "sold": 80,
+    "baleId": "B-001",
+    "supplier": "Garment Corp"
+  },
+  {
+    "id": 2,
+    "type": "JACKET",
+    "category": "TOPS",
+    "price": 150,
+    "stocks": 100,
+    "sold": 100,
+    "baleId": "",
+    "supplier": ""
+  },
+  {
+    "id": 3,
+    "type": "HOODIE",
+    "category": "TOPS",
+    "price": 350,
+    "stocks": 60,
+    "sold": 25,
+    "baleId": "",
+    "supplier": ""
+  },
+  {
+    "id": 4,
+    "type": "POLO SHIRT",
+    "category": "TOPS",
+    "price": 220,
+    "stocks": 80,
+    "sold": 45,
+    "baleId": "",
+    "supplier": ""
+  },
+  {
+    "id": 5,
+    "type": "JEANS",
+    "category": "BOTTOMS",
+    "price": 400,
+    "stocks": 70,
+    "sold": 66,
+    "baleId": "",
+    "supplier": ""
+  },
+  {
+    "id": 6,
+    "type": "SHORTS",
+    "category": "BOTTOMS",
+    "price": 180,
+    "stocks": 90,
+    "sold": 40,
+    "baleId": "",
+    "supplier": ""
+  },
+  {
+    "id": 7,
+    "type": "TROUSERS",
+    "category": "BOTTOMS",
+    "price": 320,
+    "stocks": 50,
+    "sold": 50,
+    "baleId": "",
+    "supplier": ""
+  },
+  {
+    "id": 8,
+    "type": "T-SHIRT",
+    "category": "TOPS",
+    "price": 180,
+    "stocks": 35,
+    "sold": 10,
+    "baleId": "B-002",
+    "supplier": "Fashion Hub"
+  }
+]

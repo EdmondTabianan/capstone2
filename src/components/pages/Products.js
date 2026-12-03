@@ -1,5 +1,5 @@
 
-import { useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Package,
   Shirt,
@@ -10,37 +10,164 @@ import {
   Pencil,
   Trash2,
   Eye,
-  Tags,
+  ChevronDown,
+  X,
 } from "lucide-react";
 
 import "../../assets/css/Products.css";
 
+import {
+  createCategory,
+  getCategories,
+  getProducts,
+  saveProducts,
+} from "../../services.js/productService";
+
 function Products() {
-  const [products, setProducts] = useState([
-    { id: 1, type: "T-SHIRT", category: "TOPS", price: 150, stocks: 100, sold: 80 },
-    { id: 2, type: "JACKET", category: "TOPS", price: 150, stocks: 100, sold: 100 },
-    { id: 3, type: "HOODIE", category: "TOPS", price: 350, stocks: 60, sold: 25 },
-    { id: 4, type: "POLO SHIRT", category: "TOPS", price: 220, stocks: 80, sold: 45 },
-    { id: 5, type: "JEANS", category: "BOTTOMS", price: 400, stocks: 70, sold: 66 },
-    { id: 6, type: "SHORTS", category: "BOTTOMS", price: 180, stocks: 90, sold: 40 },
-    { id: 7, type: "TROUSERS", category: "BOTTOMS", price: 320, stocks: 50, sold: 50 },
-  ]);
+  const [products, setProducts] = useState([]);
+  const [loaded, setLoaded] = useState(false);
+  const [loadError, setLoadError] = useState("");
+  const [saveError, setSaveError] = useState("");
+  const [categories, setCategories] = useState([]);
+  const [categoryLoadError, setCategoryLoadError] = useState("");
 
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("ALL PRODUCT");
   const [status, setStatus] = useState("ALL");
+  const [expandedCategory, setExpandedCategory] = useState(null);
+  const [activeModal, setActiveModal] = useState(null);
+  const [selectedProduct, setSelectedProduct] = useState(null);
+  const [editPrice, setEditPrice] = useState("");
+  const [editSold, setEditSold] = useState("");
+  const [editBaleId, setEditBaleId] = useState("");
+  const [editSupplier, setEditSupplier] = useState("");
+  const [editError, setEditError] = useState("");
+  const [showAddCategoryModal, setShowAddCategoryModal] = useState(false);
+  const [newCategoryName, setNewCategoryName] = useState("");
+  const [categorySaveError, setCategorySaveError] = useState("");
+  const [savingCategory, setSavingCategory] = useState(false);
+
+  useEffect(() => {
+    getProducts()
+      .then((data) => {
+        setProducts(
+          data.map((product) => ({
+            ...product,
+            baleId: product.baleId || "",
+            supplier: product.supplier || "",
+          }))
+        );
+        setLoadError("");
+        setLoaded(true);
+      })
+      .catch((error) => {
+        console.error("Unable to load products:", error);
+        setLoadError(
+          "Unable to load products from the server. Check that the API is running, then refresh this page."
+        );
+      });
+  }, []);
+
+  useEffect(() => {
+    getCategories()
+      .then((data) => {
+        const categoryRecords = data.map((record) => {
+          const name = record?.name ?? record?.category_name;
+          if (!record?.id || typeof name !== "string" || !name.trim()) {
+            throw new Error("Category API returned an invalid category.");
+          }
+          return { id: String(record.id), name: name.trim() };
+        });
+        setCategories(categoryRecords);
+        setCategoryLoadError("");
+      })
+      .catch((error) => {
+        console.error("Unable to load categories:", error);
+        setCategoryLoadError("Unable to load categories from the server.");
+      });
+  }, []);
+
+  useEffect(() => {
+    if (!loaded) return;
+
+    setSaveError("");
+    saveProducts(products)
+      .catch((error) => {
+        console.error("Unable to save products:", error);
+        setSaveError("Unable to save products to the server. Please try again.");
+      });
+  }, [products, loaded]);
+
+  const closeModal = useCallback(() => {
+    setActiveModal(null);
+    setSelectedProduct(null);
+    setEditPrice("");
+    setEditSold("");
+    setEditBaleId("");
+    setEditSupplier("");
+    setEditError("");
+  }, []);
+
+  useEffect(() => {
+    if (!activeModal) return undefined;
+
+    const handleKeyDown = (event) => {
+      if (event.key === "Escape") {
+        closeModal();
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [activeModal, closeModal]);
+
+  useEffect(() => {
+    if (!showAddCategoryModal) return undefined;
+
+    const handleKeyDown = (event) => {
+      if (event.key === "Escape" && !savingCategory) {
+        setShowAddCategoryModal(false);
+        setNewCategoryName("");
+        setCategorySaveError("");
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [showAddCategoryModal, savingCategory]);
+
+  const searchTerm = search.toLowerCase();
+
+  const categoryOptions = useMemo(() => {
+    const names = new Map();
+    [
+      ...categories.map((item) => item.name),
+      ...products.map((product) => product.category),
+    ].forEach((value) => {
+      const name = String(value || "").trim();
+      if (name && !names.has(name.toLocaleLowerCase())) {
+        names.set(name.toLocaleLowerCase(), name);
+      }
+    });
+    return [...names.values()].sort((first, second) =>
+      first.localeCompare(second)
+    );
+  }, [categories, products]);
 
   // FILTER PRODUCTS
   const filteredProducts = products.filter((product) => {
     const remaining = product.stocks - product.sold;
     const productStatus = remaining === 0 ? "OUT OF STOCK" : "IN-STOCK";
 
-    const matchesSearch = product.type
-      .toLowerCase()
-      .includes(search.toLowerCase());
+    const matchesSearch = [product.type, product.baleId, product.supplier]
+      .some((value) =>
+        String(value || "").toLowerCase().includes(searchTerm)
+      );
 
     const matchesCategory =
-      category === "ALL PRODUCT" || product.category === category;
+      category === "ALL PRODUCT" ||
+      String(product.category).toLocaleLowerCase() ===
+        category.toLocaleLowerCase();
 
     const matchesStatus =
       status === "ALL" || productStatus === status;
@@ -59,61 +186,132 @@ function Products() {
     return groups;
   }, {});
 
-  // DELETE PRODUCT
-  const handleDelete = (id) => {
-    const confirmDelete = window.confirm(
-      "Are you sure you want to delete this product?"
-    );
-
-    if (confirmDelete) {
-      setProducts((prev) =>
-        prev.filter((product) => product.id !== id)
-      );
-    }
+  const handleDelete = (product) => {
+    setSelectedProduct(product);
+    setActiveModal("delete");
   };
 
-  // VIEW PRODUCT
   const handleView = (product) => {
-    const remaining = product.stocks - product.sold;
-
-    alert(
-      `Product: ${product.type}\n` +
-      `Category: ${product.category}\n` +
-      `Price: ₱${product.price}\n` +
-      `Stocks: ${product.stocks}\n` +
-      `Sold: ${product.sold}\n` +
-      `Remaining Stocks: ${remaining}\n` +
-      `Status: ${remaining === 0 ? "OUT OF STOCK" : "IN-STOCK"}`
-    );
+    setSelectedProduct(product);
+    setActiveModal("view");
   };
 
-  // EDIT PRODUCT
   const handleEdit = (product) => {
-    const newPrice = window.prompt(
-      "Enter new product price:",
-      product.price
-    );
+    setSelectedProduct(product);
+    setEditPrice(String(product.price));
+    setEditSold(String(product.sold ?? 0));
+    setEditBaleId(product.baleId || "");
+    setEditSupplier(product.supplier || "");
+    setEditError("");
+    setActiveModal("edit");
+  };
 
-    if (newPrice === null) return;
+  const handleSaveEdit = (event) => {
+    event.preventDefault();
+    if (!selectedProduct) return;
 
-    if (newPrice.trim() === "") {
-      alert("Price cannot be empty.");
+    const trimmedPrice = editPrice.trim();
+
+    if (!trimmedPrice) {
+      setEditError("Price cannot be empty.");
       return;
     }
 
-    const parsedPrice = Number(newPrice);
-
+    const parsedPrice = Number(trimmedPrice);
     if (!Number.isFinite(parsedPrice) || parsedPrice < 0) {
-      alert("Please enter a valid price.");
+      setEditError("Please enter a valid price.");
+      return;
+    }
+
+    const trimmedSold = editSold.trim();
+    const parsedSold = Number(trimmedSold);
+    if (
+      !trimmedSold ||
+      !Number.isInteger(parsedSold) ||
+      parsedSold < 0 ||
+      parsedSold > Number(selectedProduct.stocks)
+    ) {
+      setEditError("Quantity sold must be a whole number between 0 and total stocks.");
       return;
     }
 
     setProducts((prev) =>
       prev.map((item) =>
-        item.id === product.id
-          ? { ...item, price: parsedPrice }
+        item.id === selectedProduct.id
+          ? {
+              ...item,
+              price: parsedPrice,
+              sold: parsedSold,
+              baleId: editBaleId.trim(),
+              supplier: editSupplier.trim(),
+            }
           : item
       )
+    );
+    closeModal();
+  };
+
+  const handleConfirmDelete = () => {
+    if (!selectedProduct) return;
+    setProducts((prev) =>
+      prev.filter((product) => product.id !== selectedProduct.id)
+    );
+    closeModal();
+  };
+
+  const handleOpenAddCategory = () => {
+    setNewCategoryName("");
+    setCategorySaveError("");
+    setShowAddCategoryModal(true);
+  };
+
+  const handleCloseAddCategory = () => {
+    if (savingCategory) return;
+    setShowAddCategoryModal(false);
+    setNewCategoryName("");
+    setCategorySaveError("");
+  };
+
+  const handleSaveCategory = async (event) => {
+    event.preventDefault();
+    const name = newCategoryName.trim();
+    if (!name) {
+      setCategorySaveError("Enter a category name.");
+      return;
+    }
+
+    setSavingCategory(true);
+    setCategorySaveError("");
+    try {
+      const result = await createCategory(name);
+      if (!result.id || typeof result.name !== "string") {
+        throw new Error("The category API returned an invalid response.");
+      }
+
+      const savedCategory = { id: String(result.id), name: result.name };
+      setCategories((previous) =>
+        [...previous, savedCategory].sort((first, second) =>
+          first.name.localeCompare(second.name)
+        )
+      );
+      setCategory(savedCategory.name);
+      setShowAddCategoryModal(false);
+      setNewCategoryName("");
+    } catch (error) {
+      console.error("Unable to save category:", error);
+      setCategorySaveError(
+        error instanceof Error
+          ? error.message
+          : "Unable to save category. Please try again."
+      );
+    } finally {
+      setSavingCategory(false);
+    }
+  };
+
+  const toggleCategory = (categoryName) => {
+    setExpandedCategory((current) =>
+      current === categoryName ? null : categoryName
     );
   };
 
@@ -131,6 +329,26 @@ function Products() {
       </header>
 
       <div className="products-content">
+        {!loaded && !loadError && (
+          <p className="products-api-message" role="status">
+            Loading products from the server...
+          </p>
+        )}
+        {loadError && (
+          <p className="products-api-message error" role="alert">
+            {loadError}
+          </p>
+        )}
+        {saveError && (
+          <p className="products-api-message error" role="alert">
+            {saveError}
+          </p>
+        )}
+        {categoryLoadError && (
+          <p className="products-api-message error" role="alert">
+            {categoryLoadError}
+          </p>
+        )}
 
         {/* CATEGORY TITLE AND ACTIONS */}
         <div className="products-top">
@@ -151,15 +369,17 @@ function Products() {
               onChange={(e) => setCategory(e.target.value)}
             >
               <option value="ALL PRODUCT">ALL PRODUCT</option>
-              <option value="TOPS">TOPS</option>
-              <option value="BOTTOMS">BOTTOMS</option>
+              {categoryOptions.map((categoryName) => (
+                <option key={categoryName} value={categoryName}>
+                  {categoryName}
+                </option>
+              ))}
             </select>
 
             <button
               className="add-category"
-              onClick={() =>
-                alert("Add Category Type feature coming soon.")
-              }
+              type="button"
+              onClick={handleOpenAddCategory}
             >
               + Add Category Type
             </button>
@@ -197,15 +417,23 @@ function Products() {
               ([categoryName, categoryProducts]) => (
 
                 <div
-                  className="category-product-card"
+                  className={`category-product-card ${
+                    expandedCategory === categoryName ? "expanded" : ""
+                  }`}
                   key={categoryName}
                 >
-
-                  {/* CATEGORY HEADER */}
-                  <div className="category-product-header">
-
+                  <button
+                    type="button"
+                    className="category-accordion-header"
+                    aria-expanded={expandedCategory === categoryName}
+                    aria-controls={
+                      expandedCategory === categoryName
+                        ? `category-${categoryName.toLowerCase()}`
+                        : undefined
+                    }
+                    onClick={() => toggleCategory(categoryName)}
+                  >
                     <div className="category-title">
-
                       <div
                         className={`category-icon ${categoryName.toLowerCase()}`}
                       >
@@ -215,29 +443,25 @@ function Products() {
                           <Layers size={22} />
                         )}
                       </div>
-
                       <div>
                         <h3>{categoryName}</h3>
-                        <p>
-                          {categoryProducts.length} Products
-                        </p>
+                        <p>{categoryProducts.length} product records</p>
                       </div>
-
                     </div>
+                    <ChevronDown
+                      className={`category-accordion-chevron ${
+                        expandedCategory === categoryName ? "expanded" : ""
+                      }`}
+                      size={20}
+                    />
+                  </button>
 
-                    <span
-                      className={`category-badge ${categoryName.toLowerCase()}`}
+                  {expandedCategory === categoryName && (
+                    <div
+                      className="category-product-list"
+                      id={`category-${categoryName.toLowerCase()}`}
                     >
-                      <Tags size={13} />
-                      {categoryName}
-                    </span>
-
-                  </div>
-
-                  {/* PRODUCTS INSIDE CATEGORY */}
-                  <div className="category-product-list">
-
-                    {categoryProducts.map((product) => {
+                      {categoryProducts.map((product) => {
 
                       const remaining =
                         product.stocks - product.sold;
@@ -276,6 +500,17 @@ function Products() {
                           {/* PRODUCT PRICE */}
                           <div className="product-price">
                             ₱{product.price.toLocaleString("en-PH")}
+                          </div>
+
+                          <div className="individual-product-meta">
+                            <div>
+                              <span>Bale ID</span>
+                              <strong>{product.baleId || "Not recorded"}</strong>
+                            </div>
+                            <div>
+                              <span>Supplier</span>
+                              <strong>{product.supplier || "Not recorded"}</strong>
+                            </div>
                           </div>
 
                           {/* STOCK INFORMATION */}
@@ -329,9 +564,7 @@ function Products() {
 
                             <button
                               className="delete-btn"
-                              onClick={() =>
-                                handleDelete(product.id)
-                              }
+                              onClick={() => handleDelete(product)}
                             >
                               <Trash2 size={14} />
                               Delete
@@ -350,10 +583,9 @@ function Products() {
                         </div>
 
                       );
-                    })}
-
-                  </div>
-
+                        })}
+                      </div>
+                    )}
                 </div>
 
               )
@@ -370,6 +602,250 @@ function Products() {
         </div>
 
       </div>
+
+      {showAddCategoryModal && (
+        <div
+          className="product-modal-overlay"
+          onClick={handleCloseAddCategory}
+        >
+          <div
+            className="product-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="category-modal-title"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="product-modal-header">
+              <div>
+                <h2 id="category-modal-title">Add Category</h2>
+                <p>Create a category for organizing products.</p>
+              </div>
+              <button
+                className="product-modal-close"
+                type="button"
+                aria-label="Close category form"
+                onClick={handleCloseAddCategory}
+                disabled={savingCategory}
+              >
+                <X size={20} />
+              </button>
+            </div>
+            <form onSubmit={handleSaveCategory}>
+              <label className="product-modal-field" htmlFor="category-name">
+                Category Name
+                <input
+                  id="category-name"
+                  type="text"
+                  value={newCategoryName}
+                  onChange={(event) => {
+                    setNewCategoryName(event.target.value);
+                    setCategorySaveError("");
+                  }}
+                  maxLength={100}
+                  autoFocus
+                  required
+                />
+              </label>
+              {categorySaveError && (
+                <p className="product-modal-error" role="alert">
+                  {categorySaveError}
+                </p>
+              )}
+              <div className="product-modal-actions">
+                <button
+                  type="button"
+                  className="product-modal-secondary"
+                  onClick={handleCloseAddCategory}
+                  disabled={savingCategory}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="product-modal-primary"
+                  disabled={savingCategory}
+                >
+                  {savingCategory ? "Saving..." : "Save Category"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {activeModal && selectedProduct && (
+        <div className="product-modal-overlay" onClick={closeModal}>
+          <div
+            className="product-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="product-modal-title"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="product-modal-header">
+              <div>
+                <h2 id="product-modal-title">
+                  {activeModal === "view" && "Product Details"}
+                  {activeModal === "edit" && "Edit Product"}
+                  {activeModal === "delete" && "Delete Product"}
+                </h2>
+                <p>{selectedProduct.type}</p>
+              </div>
+              <button
+                className="product-modal-close"
+                type="button"
+                aria-label="Close modal"
+                onClick={closeModal}
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            {activeModal === "view" && (
+              <div className="product-details">
+                <div>
+                  <span>Category</span>
+                  <strong>{selectedProduct.category}</strong>
+                </div>
+                <div>
+                  <span>Bale ID</span>
+                  <strong>{selectedProduct.baleId || "Not recorded"}</strong>
+                </div>
+                <div>
+                  <span>Supplier</span>
+                  <strong>{selectedProduct.supplier || "Not recorded"}</strong>
+                </div>
+                <div>
+                  <span>Price</span>
+                  <strong>
+                    ₱{selectedProduct.price.toLocaleString("en-PH")}
+                  </strong>
+                </div>
+                <div>
+                  <span>Stocks</span>
+                  <strong>{selectedProduct.stocks}</strong>
+                </div>
+                <div>
+                  <span>Sold</span>
+                  <strong>{selectedProduct.sold}</strong>
+                </div>
+                <div>
+                  <span>Remaining Stocks</span>
+                  <strong>
+                    {selectedProduct.stocks - selectedProduct.sold}
+                  </strong>
+                </div>
+                <div>
+                  <span>Status</span>
+                  <strong>
+                    {selectedProduct.stocks - selectedProduct.sold === 0
+                      ? "OUT OF STOCK"
+                      : "IN-STOCK"}
+                  </strong>
+                </div>
+                <div className="product-modal-actions">
+                  <button type="button" className="product-modal-secondary" onClick={closeModal}>
+                    Close
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {activeModal === "edit" && (
+              <form onSubmit={handleSaveEdit}>
+                <label className="product-modal-field" htmlFor="product-price">
+                  Price (₱)
+                  <input
+                    id="product-price"
+                    type="number"
+                    min="0"
+                    step="any"
+                    value={editPrice}
+                    onChange={(event) => {
+                      setEditPrice(event.target.value);
+                      setEditError("");
+                    }}
+                    autoFocus
+                  />
+                </label>
+                <label className="product-modal-field" htmlFor="product-sold">
+                  Quantity Sold
+                  <input
+                    id="product-sold"
+                    type="number"
+                    min="0"
+                    max={selectedProduct.stocks}
+                    step="1"
+                    value={editSold}
+                    onChange={(event) => {
+                      setEditSold(event.target.value);
+                      setEditError("");
+                    }}
+                    required
+                  />
+                </label>
+                <label className="product-modal-field" htmlFor="product-bale-id">
+                  Bale ID
+                  <input
+                    id="product-bale-id"
+                    type="text"
+                    value={editBaleId}
+                    onChange={(event) => setEditBaleId(event.target.value)}
+                  />
+                </label>
+                <label className="product-modal-field" htmlFor="product-supplier">
+                  Supplier
+                  <input
+                    id="product-supplier"
+                    type="text"
+                    value={editSupplier}
+                    onChange={(event) => setEditSupplier(event.target.value)}
+                  />
+                </label>
+                {editError && <p className="product-modal-error">{editError}</p>}
+                <div className="product-modal-actions">
+                  <button
+                    type="button"
+                    className="product-modal-secondary"
+                    onClick={closeModal}
+                  >
+                    Cancel
+                  </button>
+                  <button type="submit" className="product-modal-primary">
+                    Save Changes
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {activeModal === "delete" && (
+              <div>
+                <p className="product-delete-message">
+                  Are you sure you want to delete{" "}
+                  <strong>{selectedProduct.type}</strong>? This action cannot
+                  be undone.
+                </p>
+                <div className="product-modal-actions">
+                  <button
+                    type="button"
+                    className="product-modal-secondary"
+                    onClick={closeModal}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    className="product-modal-danger"
+                    onClick={handleConfirmDelete}
+                  >
+                    Delete Product
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </section>
   );
 }

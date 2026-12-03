@@ -1,15 +1,35 @@
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import "../../assets/css/IncomeReport.css";
-import productData from "../../data/product.json";
+import { getBales } from "../../services.js/baleService";
 
 function IncomeReport() {
   const [period, setPeriod] = useState("Monthly");
+  const [bales, setBales] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
 
-  // Fetch bales from product.json
-  const bales = Array.isArray(productData.bales)
-    ? productData.bales
-    : [];
+  useEffect(() => {
+    let active = true;
+
+    getBales()
+      .then((data) => {
+        if (active) setBales(data);
+      })
+      .catch((error) => {
+        console.error("Unable to load income report data:", error);
+        if (active) {
+          setLoadError("Unable to load report data from the server.");
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Currency formatter
   const formatMoney = (amount) =>
@@ -186,6 +206,8 @@ function IncomeReport() {
       </header>
 
       <div className="income-report-content">
+        {loading && <p role="status">Loading report data...</p>}
+        {loadError && <p role="alert">{loadError}</p>}
 
         {/* Summary Cards */}
         <section className="income-summary-grid">

@@ -1,0 +1,38 @@
+[
+  {
+    "id": "012044061923",
+    "supplier": "Supplier A",
+    "cost": 15000,
+    "stock": 20,
+    "profit": 5000,
+    "date": "",
+    "status": "AVAILABLE",
+    "received": true,
+    "orderDate": "",
+    "items": []
+  },
+  {
+    "id": "B-MX4894H5",
+    "supplier": "Supplier A",
+    "cost": 9000,
+    "stock": 200,
+    "profit": 0,
+    "date": "2026-12-01",
+    "orderDate": "2026-12-01",
+    "status": "AVAILABLE",
+    "received": true,
+    "items": [
+      {
+        "lineId": "ITEM-1-mx4894h5",
+        "productId": 1,
+        "type": "T-SHIRT",
+        "category": "TOPS",
+        "orderedQuantity": 200,
+        "quantity": 200,
+        "price": 150,
+        "receivedQuantity": 200
+      }
+    ],
+    "receivedAt": "2026-12-01"
+  }
+]

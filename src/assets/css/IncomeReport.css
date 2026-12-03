@@ -598,25 +598,42 @@
 /* Printing */
 
 @media print {
-  .income-report-header,
-  .income-header-actions,
-  .chart-controls,
-  .report-actions {
-    display: none !important;
+  body * {
+    visibility: hidden !important;
+  }
+
+  .statement-panel,
+  .statement-panel * {
+    visibility: visible !important;
   }
 
   .income-report-page {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    min-height: 0;
     background: white;
+    color: #000;
   }
 
-  .income-report-content {
-    padding: 0;
-  }
-
-  .income-panel,
-  .income-chart-panel,
-  .income-summary-card {
+  .statement-panel {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    background: white;
+    border: 1px solid #e5eaf0;
+    border-radius: 13px;
     box-shadow: none;
     break-inside: avoid;
+  }
+
+  .statement-panel .net-profit-banner {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  @page {
+    margin: 12mm;
   }
 }
