@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import JsBarcode from "jsbarcode";
 import QRCode from "qrcode";
+import { Html5Qrcode, Html5QrcodeSupportedFormats } from "html5-qrcode";
 import "../../assets/css/Bales.css";
 import { getBales, saveBale, saveBales } from "../../services.js/baleService";
 import { getProducts } from "../../services.js/productService";
@@ -130,6 +131,89 @@ const getBaleSellingPrice = (bale, products) => {
   );
 };
 
+const createQrScanCandidates = (file) =>
+  new Promise((resolve, reject) => {
+    const imageUrl = URL.createObjectURL(file);
+    const image = new Image();
+
+    image.onload = async () => {
+      URL.revokeObjectURL(imageUrl);
+
+      try {
+        const candidates = [];
+        const shortestSide = Math.min(image.naturalWidth, image.naturalHeight);
+        const cropSize = Math.floor(shortestSide * 0.75);
+        const cropOutputSize = Math.min(cropSize, 1600);
+        const cropCanvas = document.createElement("canvas");
+        cropCanvas.width = cropOutputSize;
+        cropCanvas.height = cropOutputSize;
+
+        const cropContext = cropCanvas.getContext("2d");
+        if (!cropContext) throw new Error("Unable to prepare the QR photo.");
+
+        cropContext.drawImage(
+          image,
+          (image.naturalWidth - cropSize) / 2,
+          (image.naturalHeight - cropSize) / 2,
+          cropSize,
+          cropSize,
+          0,
+          0,
+          cropOutputSize,
+          cropOutputSize
+        );
+
+        const cropBlob = await new Promise((resolveBlob, rejectBlob) => {
+          cropCanvas.toBlob((result) => {
+            if (result) resolveBlob(result);
+            else rejectBlob(new Error("Unable to prepare the QR photo."));
+          }, "image/png");
+        });
+        candidates.push(new File([cropBlob], "qr-center.png", { type: "image/png" }));
+
+        const longestSide = Math.max(image.naturalWidth, image.naturalHeight);
+        if (longestSide > 1600) {
+          const resizeFactor = 1600 / longestSide;
+          const resizedCanvas = document.createElement("canvas");
+          resizedCanvas.width = Math.round(image.naturalWidth * resizeFactor);
+          resizedCanvas.height = Math.round(image.naturalHeight * resizeFactor);
+
+          const resizedContext = resizedCanvas.getContext("2d");
+          if (!resizedContext) throw new Error("Unable to prepare the QR photo.");
+          resizedContext.drawImage(
+            image,
+            0,
+            0,
+            resizedCanvas.width,
+            resizedCanvas.height
+          );
+
+          const resizedBlob = await new Promise((resolveBlob, rejectBlob) => {
+            resizedCanvas.toBlob((result) => {
+              if (result) resolveBlob(result);
+              else rejectBlob(new Error("Unable to prepare the QR photo."));
+            }, "image/png");
+          });
+          candidates.push(
+            new File([resizedBlob], "qr-resized.png", { type: "image/png" })
+          );
+        } else {
+          candidates.push(file);
+        }
+
+        resolve(candidates);
+      } catch (error) {
+        reject(error);
+      }
+    };
+
+    image.onerror = () => {
+      URL.revokeObjectURL(imageUrl);
+      reject(new Error("Unable to read the camera photo."));
+    };
+    image.src = imageUrl;
+  });
+
 // Normalize the values so the form and table use consistent field names.
 const normalizeBale = (bale) => ({
   ...bale,
@@ -176,6 +260,9 @@ function Bales() {
   const [showOrderModal, setShowOrderModal] = useState(false);
   const [scanInput, setScanInput] = useState("");
   const [scanMessage, setScanMessage] = useState("");
+  const [cameraRequested, setCameraRequested] = useState(false);
+  const [cameraStarting, setCameraStarting] = useState(false);
+  const [cameraError, setCameraError] = useState("");
   const [editingId, setEditingId] = useState(null);
   const [receivingOrderId, setReceivingOrderId] = useState(null);
   const [receiveItems, setReceiveItems] = useState([]);
@@ -188,6 +275,21 @@ function Bales() {
   const [labelError, setLabelError] = useState("");
 
   const scanInputRef = useRef(null);
+  const qrCaptureInputRef = useRef(null);
+  const qrScanHandlerRef = useRef(null);
+  const qrDecodeHandledRef = useRef(false);
+  const skipInitialBaleSaveRef = useRef(true);
+  const isMobileDevice =
+    typeof navigator !== "undefined" &&
+    (/Android|iPhone|iPad|iPod|IEMobile|Windows Phone/i.test(
+      navigator.userAgent
+    ) ||
+      (typeof window !== "undefined" &&
+        window.matchMedia?.("(pointer: coarse)").matches));
+  const canUseLiveCamera =
+    typeof window !== "undefined" &&
+    window.isSecureContext &&
+    Boolean(navigator.mediaDevices?.getUserMedia);
   const calculatedProfit = useMemo(
     () =>
       receivingOrderId
@@ -220,6 +322,10 @@ function Bales() {
   // Skipped until the first load finishes so an empty list never overwrites the API data.
   useEffect(() => {
     if (!loaded) return;
+    if (skipInitialBaleSaveRef.current) {
+      skipInitialBaleSaveRef.current = false;
+      return;
+    }
 
     saveBales(bales).catch((error) =>
       console.error("Unable to save bale records:", error)
@@ -245,8 +351,82 @@ function Bales() {
   }, []);
 
   useEffect(() => {
-    if (showAddModal) scanInputRef.current?.focus();
-  }, [showAddModal]);
+    if (showAddModal && !isMobileDevice) scanInputRef.current?.focus();
+  }, [showAddModal, isMobileDevice]);
+
+  useEffect(() => {
+    if (!showAddModal || !cameraRequested) return undefined;
+
+    if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+      setCameraError(
+        "Camera access requires a secure HTTPS connection. Open this page using HTTPS or localhost."
+      );
+      setCameraRequested(false);
+      return undefined;
+    }
+
+    let cancelled = false;
+    let startCompleted = false;
+    qrDecodeHandledRef.current = false;
+
+    const scanner = new Html5Qrcode("bale-qr-reader", {
+      formatsToSupport: [
+        Html5QrcodeSupportedFormats.QR_CODE,
+        Html5QrcodeSupportedFormats.CODE_128,
+      ],
+      verbose: false,
+    });
+    setCameraStarting(true);
+    setCameraError("");
+
+    scanner
+      .start(
+        { facingMode: "environment" },
+        { fps: 10, qrbox: { width: 250, height: 250 } },
+        (decodedText) => {
+          if (cancelled || qrDecodeHandledRef.current) return;
+          qrDecodeHandledRef.current = true;
+          qrScanHandlerRef.current?.(decodedText);
+          setCameraRequested(false);
+        },
+        () => {}
+      )
+      .then(() => {
+        startCompleted = true;
+        if (cancelled) {
+          return scanner
+            .stop()
+            .then(() => scanner.clear())
+            .catch((error) =>
+              console.error("Unable to stop the bale QR scanner:", error)
+            );
+        }
+        setCameraStarting(false);
+      })
+      .catch((error) => {
+        if (cancelled) return;
+        console.error("Unable to start the bale QR scanner:", error);
+        setCameraError(
+          error.message || "Unable to access the camera. Check camera permissions."
+        );
+        setCameraRequested(false);
+      })
+      .finally(() => {
+        if (!cancelled) setCameraStarting(false);
+      });
+
+    return () => {
+      cancelled = true;
+      if (startCompleted && scanner.isScanning) {
+        scanner
+          .stop()
+          .then(() => scanner.clear())
+          .catch((error) =>
+            console.error("Unable to stop the bale QR scanner:", error)
+          );
+      }
+    };
+  }, [showAddModal, cameraRequested]);
 
   useEffect(() => {
     if (!labelBale) return undefined;
@@ -268,8 +448,8 @@ function Bales() {
       setLabelBarcode(barcodeCanvas.toDataURL("image/png"));
 
       QRCode.toDataURL(labelBale.id, {
-        width: 180,
-        margin: 1,
+        width: 300,
+        margin: 4,
         errorCorrectionLevel: "M",
       })
         .then((dataUrl) => {
@@ -300,6 +480,9 @@ function Bales() {
   };
 
   const handleCloseAdd = () => {
+    setCameraRequested(false);
+    setCameraStarting(false);
+    setCameraError("");
     setShowAddModal(false);
     setNewBale({ ...emptyForm, date: getToday() });
     setScanInput("");
@@ -508,11 +691,8 @@ function Bales() {
     );
   };
 
-  // Most USB barcode and QR scanners type the encoded Bale ID, then send Enter.
-  const handleBarcodeScan = (event) => {
-    event.preventDefault();
-
-    const scannedId = scanInput.trim();
+  const handleScannedBaleId = (value) => {
+    const scannedId = String(value ?? "").trim();
 
     if (!scannedId) {
       setScanMessage("Please scan a Bale ID.");
@@ -553,7 +733,63 @@ function Bales() {
     }
 
     setScanInput("");
-    window.requestAnimationFrame(() => scanInputRef.current?.focus());
+    if (!isMobileDevice) {
+      window.requestAnimationFrame(() => scanInputRef.current?.focus());
+    }
+  };
+
+  qrScanHandlerRef.current = handleScannedBaleId;
+
+  // Most USB barcode and QR scanners type the encoded Bale ID, then send Enter.
+  const handleBarcodeScan = (event) => {
+    event.preventDefault();
+    handleScannedBaleId(scanInput);
+  };
+
+  const handleQrImageCapture = async (event) => {
+    const input = event.currentTarget;
+    const image = input.files?.[0];
+    if (!image) return;
+
+    const scanner = new Html5Qrcode("bale-qr-reader", {
+      formatsToSupport: [
+        Html5QrcodeSupportedFormats.QR_CODE,
+        Html5QrcodeSupportedFormats.CODE_128,
+      ],
+      useBarCodeDetectorIfSupported: false,
+      verbose: false,
+    });
+    setCameraError("");
+    setCameraStarting(true);
+
+    try {
+      const candidates = await createQrScanCandidates(image);
+      let decodeError;
+
+      for (const candidate of candidates) {
+        try {
+          const decodedText = await scanner.scanFile(candidate, false);
+          handleScannedBaleId(decodedText);
+          return;
+        } catch (error) {
+          decodeError = error;
+        }
+      }
+
+      console.warn("Unable to decode bale code from camera photo:", decodeError);
+      setCameraError(
+        "No QR code or barcode found. Center the code in the camera and try again."
+      );
+    } catch (error) {
+      console.error("Unable to scan bale code photo:", error);
+      setCameraError(
+        error.message || "Unable to read the photo. Please try again."
+      );
+    } finally {
+      scanner.clear();
+      input.value = "";
+      setCameraStarting(false);
+    }
   };
 
   const handleInputChange = (event) => {
@@ -683,7 +919,11 @@ function Bales() {
         await saveBale(receivedBale);
       } catch (error) {
         console.error("Unable to receive bale:", error);
-        alert("Unable to receive the bale. Please try again.");
+        alert(
+          `Unable to receive the bale: ${
+            error.message || "Please try again."
+          }`
+        );
         return;
       }
 
@@ -1070,13 +1310,66 @@ function Bales() {
                   value={scanInput}
                   onChange={(event) => setScanInput(event.target.value)}
                   autoComplete="off"
-                  autoFocus
                 />
                 <button type="submit" className="scan-btn">
                   Scan
                 </button>
               </div>
             </form>
+
+            {isMobileDevice && (
+              <div className="mobile-camera-scanner">
+                <button
+                  type="button"
+                  className="camera-scan-btn"
+                  disabled={cameraStarting && !cameraRequested}
+                  onClick={() => {
+                    if (!canUseLiveCamera) {
+                      qrCaptureInputRef.current?.click();
+                    } else if (cameraRequested) {
+                      setCameraRequested(false);
+                      setCameraStarting(false);
+                    } else {
+                      setCameraError("");
+                      setCameraRequested(true);
+                    }
+                  }}
+                >
+                  {!canUseLiveCamera
+                    ? cameraStarting
+                      ? "Reading QR photo..."
+                      : "Open camera to scan QR"
+                    : cameraRequested
+                      ? cameraStarting
+                        ? "Cancel camera"
+                        : "Stop camera"
+                      : "Scan QR with camera"}
+                </button>
+                {!canUseLiveCamera && (
+                  <input
+                    ref={qrCaptureInputRef}
+                    className="qr-capture-input"
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    onChange={handleQrImageCapture}
+                    aria-label="Take a photo of the bale QR code"
+                  />
+                )}
+                <div
+                  id="bale-qr-reader"
+                  className={`bale-qr-reader ${
+                    cameraRequested ? "" : "bale-qr-reader-hidden"
+                  }`}
+                  aria-label="Camera QR code scanner"
+                />
+                {cameraError && (
+                  <p className="camera-scan-error" role="alert">
+                    {cameraError}
+                  </p>
+                )}
+              </div>
+            )}
 
             {scanMessage && (
               <p

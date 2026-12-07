@@ -1,11 +1,13 @@
 
 import { useEffect, useState } from "react";
+import { useOutletContext } from "react-router-dom";
 import "../../assets/css/Dashboard.css";
 import { getBales } from "../../services.js/baleService";
 import { getProducts } from "../../services.js/productService";
 import { getSuppliers } from "../../services.js/supplierService";
 
 function Dashboard() {
+  const { user } = useOutletContext() || {};
   const [records, setRecords] = useState({
     bales: [],
     products: [],
@@ -38,6 +40,11 @@ function Dashboard() {
   }, []);
 
   const { bales, products, suppliers } = records;
+  const displayName = (user?.name || user?.username || "").trim() || "User";
+  const nameParts = displayName.trim().split(/\s+/).filter(Boolean);
+  const initials = nameParts.length > 1
+    ? `${nameParts[0][0]}${nameParts[nameParts.length - 1][0]}`.toUpperCase()
+    : displayName.slice(0, 2).toUpperCase();
   const formatMoney = (amount) =>
     `₱${Number(amount || 0).toLocaleString("en-PH")}`;
 
@@ -181,10 +188,17 @@ function Dashboard() {
       <header className="dashboard-header">
         <div className="header-bar">
           <div className="welcome-text">
-            WELCOME TO DASHBOARD !
+            WELCOME, {displayName.toUpperCase()}!
           </div>
 
-          <div className="admin-pill">AD</div>
+          <div
+            className="admin-pill"
+            role="img"
+            aria-label={`Signed in as ${displayName}${user?.role ? `, ${user.role}` : ""}`}
+            title={user?.role || displayName}
+          >
+            {initials || "U"}
+          </div>
         </div>
       </header>
 

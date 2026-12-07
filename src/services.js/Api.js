@@ -1,4 +1,20 @@
-const API_BASE_URL = (process.env.REACT_APP_API_URL || "").replace(/\/+$/, "");
+const configuredApiUrl = (process.env.REACT_APP_API_URL || "").replace(/\/+$/, "");
+const currentHost =
+  typeof window === "undefined" ? "localhost" : window.location.hostname;
+const isLoopbackApi = /^https?:\/\/(localhost|127\.0\.0\.1)(?=[:/]|$)/i.test(
+  configuredApiUrl
+);
+const localApiUrl = isLoopbackApi ? new URL(configuredApiUrl) : null;
+const useDevelopmentProxy =
+  process.env.NODE_ENV === "development" &&
+  localApiUrl?.protocol === "http:" &&
+  (!localApiUrl.port || localApiUrl.port === "80");
+const API_BASE_URL = useDevelopmentProxy
+  ? localApiUrl.pathname.replace(/\/+$/, "")
+  : configuredApiUrl.replace(
+  /^(https?:\/\/)(localhost|127\.0\.0\.1)(?=[:/]|$)/i,
+  (_, protocol) => `${protocol}${currentHost}`
+);
 
 export async function apiRequest(endpoint, options = {}) {
   if (!API_BASE_URL) {
@@ -9,6 +25,7 @@ export async function apiRequest(endpoint, options = {}) {
   const response = await fetch(`${API_BASE_URL}/${endpoint}.php`, {
     ...fetchOptions,
     method,
+    credentials: fetchOptions.credentials || "include",
     headers: {
       Accept: "application/json",
       ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
@@ -30,9 +47,11 @@ export async function apiRequest(endpoint, options = {}) {
   }
 
   if (!response.ok) {
-    throw new Error(
+    const error = new Error(
       data?.error || `${endpoint} request failed: ${response.status}`
     );
+    error.status = response.status;
+    throw error;
   }
 
   return data;

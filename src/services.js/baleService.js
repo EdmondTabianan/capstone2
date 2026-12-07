@@ -13,6 +13,17 @@ export function saveBales(records) {
   return apiRequest("bales", { method: "PUT", body: records });
 }
 
-export function saveBale(record) {
-  return apiRequest("bales", { method: "PUT", body: record });
+export async function saveBale(record) {
+  const records = await getBales();
+  const existingIndex = records.findIndex(
+    (bale) => String(bale.id) === String(record.id)
+  );
+  const updatedRecords =
+    existingIndex === -1
+      ? [...records, record]
+      : records.map((bale, index) =>
+          index === existingIndex ? record : bale
+        );
+
+  return saveBales(updatedRecords);
 }

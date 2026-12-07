@@ -1,5 +1,5 @@
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import "../../assets/css/Suppliers.css";
 import {
@@ -17,6 +17,7 @@ const emptySupplierForm = {
 function Supplier() {
   const [suppliers, setSuppliers] = useState([]);
   const [loaded, setLoaded] = useState(false);
+  const skipInitialSupplierSaveRef = useRef(true);
 
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("ALL");
@@ -54,6 +55,10 @@ function Supplier() {
 
   useEffect(() => {
     if (!loaded) return;
+    if (skipInitialSupplierSaveRef.current) {
+      skipInitialSupplierSaveRef.current = false;
+      return;
+    }
 
     saveSuppliers(suppliers)
       .catch((error) => console.error("Unable to save suppliers:", error));

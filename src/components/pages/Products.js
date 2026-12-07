@@ -1,5 +1,5 @@
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Package,
   Shirt,
@@ -46,6 +46,7 @@ function Products() {
   const [newCategoryName, setNewCategoryName] = useState("");
   const [categorySaveError, setCategorySaveError] = useState("");
   const [savingCategory, setSavingCategory] = useState(false);
+  const skipInitialSave = useRef(true);
 
   useEffect(() => {
     getProducts()
@@ -89,6 +90,10 @@ function Products() {
 
   useEffect(() => {
     if (!loaded) return;
+    if (skipInitialSave.current) {
+      skipInitialSave.current = false;
+      return;
+    }
 
     setSaveError("");
     saveProducts(products)

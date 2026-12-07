@@ -340,6 +340,61 @@
   background: #4738bd;
 }
 
+.mobile-camera-scanner {
+  margin-top: 12px;
+}
+
+.camera-scan-btn {
+  width: 100%;
+  min-height: 44px;
+  border: none;
+  border-radius: 7px;
+  background: #25834a;
+  color: white;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.camera-scan-btn:hover {
+  background: #1d6d3d;
+}
+
+.bale-qr-reader {
+  width: 100%;
+  margin-top: 12px;
+  overflow: hidden;
+  border-radius: 8px;
+}
+
+.bale-qr-reader-hidden {
+  display: none;
+}
+
+.qr-capture-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  clip-path: inset(50%);
+  border: 0;
+}
+
+.bale-qr-reader video {
+  width: 100%;
+  max-height: 320px;
+  object-fit: cover;
+}
+
+.camera-scan-error {
+  margin: 8px 0 0;
+  color: #c03939;
+  font-size: 12px;
+}
+
 .scan-message {
   margin: 10px 0 18px;
   padding: 10px;

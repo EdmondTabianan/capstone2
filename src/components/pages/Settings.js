@@ -1,11 +1,41 @@
 
+import { useEffect, useState } from "react";
+import { useOutletContext } from "react-router-dom";
+import { apiGetArray } from "../../services.js/Api";
 import "../../assets/css/Settings.css";
-import accountData from "../../data/account.json";
 
 function Settings() {
+  const { user, onLogout, isLoggingOut } = useOutletContext() || {};
+  const [accounts, setAccounts] = useState([]);
+  const [accountsLoading, setAccountsLoading] = useState(true);
+  const [accountsError, setAccountsError] = useState("");
 
-  // Get accounts from account.json
-  const accounts = accountData.accounts || [];
+  useEffect(() => {
+    if (user?.role !== "Admin") {
+      setAccounts([]);
+      setAccountsError("Administrator access is required to view user accounts.");
+      setAccountsLoading(false);
+      return undefined;
+    }
+
+    let active = true;
+    setAccountsLoading(true);
+    setAccountsError("");
+    apiGetArray("API/users")
+      .then((users) => {
+        if (active) setAccounts(users);
+      })
+      .catch((error) => {
+        if (active) setAccountsError(error.message || "Unable to load user accounts.");
+      })
+      .finally(() => {
+        if (active) setAccountsLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [user?.role]);
 
   return (
     <div className="settings-page">
@@ -132,7 +162,13 @@ function Settings() {
               </thead>
 
               <tbody>
-                {accounts.map(account => (
+                {accountsLoading && (
+                  <tr><td colSpan="7">Loading accounts...</td></tr>
+                )}
+                {accountsError && (
+                  <tr><td colSpan="7" role="alert">{accountsError}</td></tr>
+                )}
+                {!accountsLoading && !accountsError && accounts.map(account => (
                   <tr key={account.id}>
 
                     <td>{account.id}</td>
@@ -163,7 +199,7 @@ function Settings() {
                   </tr>
                 ))}
 
-                {accounts.length === 0 && (
+                {!accountsLoading && !accountsError && accounts.length === 0 && (
                   <tr>
                     <td colSpan="7">No accounts found.</td>
                   </tr>
@@ -213,6 +249,22 @@ function Settings() {
 
           <button className="settings-save">
             Save Preferences
+          </button>
+        </div>
+
+        <div className="settings-card">
+          <h3>Account Session</h3>
+          <p>
+            Signed in as {user?.name || user?.username || "User"}
+            {user?.role ? ` (${user.role})` : ""}.
+          </p>
+          <button
+            className="settings-save"
+            type="button"
+            onClick={onLogout}
+            disabled={isLoggingOut}
+          >
+            {isLoggingOut ? "Logging out..." : "Log out"}
           </button>
         </div>
 
