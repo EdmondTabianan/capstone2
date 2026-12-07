@@ -13,6 +13,7 @@ import {
   ChevronDown,
   X,
 } from "lucide-react";
+import { useOutletContext } from "react-router-dom";
 
 import "../../assets/css/Products.css";
 
@@ -24,6 +25,8 @@ import {
 } from "../../services.js/productService";
 
 function Products() {
+  const { user } = useOutletContext() || {};
+  const isAdmin = user?.role === "Admin";
   const [products, setProducts] = useState([]);
   const [loaded, setLoaded] = useState(false);
   const [loadError, setLoadError] = useState("");
@@ -381,13 +384,15 @@ function Products() {
               ))}
             </select>
 
-            <button
-              className="add-category"
-              type="button"
-              onClick={handleOpenAddCategory}
-            >
-              + Add Category Type
-            </button>
+            {isAdmin && (
+              <button
+                className="add-category"
+                type="button"
+                onClick={handleOpenAddCategory}
+              >
+                + Add Category Type
+              </button>
+            )}
 
           </div>
         </div>
@@ -567,13 +572,15 @@ function Products() {
                               Edit
                             </button>
 
-                            <button
-                              className="delete-btn"
-                              onClick={() => handleDelete(product)}
-                            >
-                              <Trash2 size={14} />
-                              Delete
-                            </button>
+                            {isAdmin && (
+                              <button
+                                className="delete-btn"
+                                onClick={() => handleDelete(product)}
+                              >
+                                <Trash2 size={14} />
+                                Delete
+                              </button>
+                            )}
 
                             <button
                               className="view-btn"

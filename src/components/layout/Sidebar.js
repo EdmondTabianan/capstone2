@@ -11,8 +11,11 @@ const links = [
   { to: '/settings', label: 'Settings' },
 ];
 
-function Sidebar() {
+function Sidebar({ user }) {
   const [isOpen, setIsOpen] = useState(false);
+  const visibleLinks = user?.role === 'Admin'
+    ? links
+    : links.filter(({ to }) => !['/income-report', '/settings'].includes(to));
 
   useEffect(() => {
     const closeOnEscape = (event) => {
@@ -62,7 +65,7 @@ function Sidebar() {
         </div>
 
         <nav className="sidebar-nav">
-          {links.map(({ to, label }) => (
+          {visibleLinks.map(({ to, label }) => (
             <NavLink
               key={to}
               to={to}

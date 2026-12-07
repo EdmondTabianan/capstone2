@@ -1,7 +1,7 @@
 
 import { useEffect, useState } from "react";
 import { useOutletContext } from "react-router-dom";
-import { apiGetArray } from "../../services.js/Api";
+import { apiGetArray, apiRequest } from "../../services.js/Api";
 import "../../assets/css/Settings.css";
 
 function Settings() {
@@ -9,6 +9,10 @@ function Settings() {
   const [accounts, setAccounts] = useState([]);
   const [accountsLoading, setAccountsLoading] = useState(true);
   const [accountsError, setAccountsError] = useState("");
+  const [addAccountOpen, setAddAccountOpen] = useState(false);
+  const [addAccountLoading, setAddAccountLoading] = useState(false);
+  const [addAccountError, setAddAccountError] = useState("");
+  const [accountsNotice, setAccountsNotice] = useState("");
 
   useEffect(() => {
     if (user?.role !== "Admin") {
@@ -36,6 +40,37 @@ function Settings() {
       active = false;
     };
   }, [user?.role]);
+
+  async function handleAddAccount(event) {
+    event.preventDefault();
+    setAddAccountLoading(true);
+    setAddAccountError("");
+
+    const formData = new FormData(event.currentTarget);
+    try {
+      const response = await apiRequest("API/users", {
+        method: "POST",
+        body: {
+          name: formData.get("name"),
+          username: formData.get("username"),
+          email: formData.get("email"),
+          password: formData.get("password"),
+          role: formData.get("role"),
+        },
+      });
+      if (!response?.user) {
+        throw new Error("The server did not return the created account.");
+      }
+
+      setAccounts((currentAccounts) => [...currentAccounts, response.user]);
+      setAccountsNotice("Account added successfully.");
+      setAddAccountOpen(false);
+    } catch (error) {
+      setAddAccountError(error.message || "Unable to add account.");
+    } finally {
+      setAddAccountLoading(false);
+    }
+  }
 
   return (
     <div className="settings-page">
@@ -116,10 +151,21 @@ function Settings() {
               <p>View and manage all registered system accounts.</p>
             </div>
 
-            <button className="settings-save">
+            <button
+              className="settings-save"
+              type="button"
+              onClick={() => {
+                setAddAccountError("");
+                setAccountsNotice("");
+                setAddAccountOpen(true);
+              }}
+              disabled={user?.role !== "Admin"}
+            >
               + Add Account
             </button>
           </div>
+
+          {accountsNotice && <p className="account-notice" role="status">{accountsNotice}</p>}
 
           {/* Account Summary */}
           <div className="account-summary">
@@ -211,6 +257,67 @@ function Settings() {
           </div>
 
         </div>
+
+        {addAccountOpen && (
+          <div className="account-modal-backdrop">
+            <section
+              className="account-modal"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="add-account-title"
+            >
+              <h3 id="add-account-title">Add Account</h3>
+              <p>Create a login account for a system user.</p>
+              <form onSubmit={handleAddAccount}>
+                <div className="settings-field">
+                  <label htmlFor="account-name">Full Name</label>
+                  <input id="account-name" name="name" type="text" maxLength="100" required />
+                </div>
+                <div className="settings-field">
+                  <label htmlFor="account-username">Username</label>
+                  <input id="account-username" name="username" type="text" maxLength="50" required />
+                </div>
+                <div className="settings-field">
+                  <label htmlFor="account-email">Email Address</label>
+                  <input id="account-email" name="email" type="email" maxLength="150" required />
+                </div>
+                <div className="settings-field">
+                  <label htmlFor="account-password">Password</label>
+                  <input
+                    id="account-password"
+                    name="password"
+                    type="password"
+                    minLength="8"
+                    maxLength="72"
+                    autoComplete="new-password"
+                    required
+                  />
+                </div>
+                <div className="settings-field">
+                  <label htmlFor="account-role">Role</label>
+                  <select id="account-role" name="role" defaultValue="Staff">
+                    <option value="Staff">Staff</option>
+                    <option value="Admin">Admin</option>
+                  </select>
+                </div>
+                {addAccountError && <p className="account-form-error" role="alert">{addAccountError}</p>}
+                <div className="account-modal-actions">
+                  <button
+                    className="account-modal-cancel"
+                    type="button"
+                    onClick={() => setAddAccountOpen(false)}
+                    disabled={addAccountLoading}
+                  >
+                    Cancel
+                  </button>
+                  <button className="settings-save" type="submit" disabled={addAccountLoading}>
+                    {addAccountLoading ? "Adding..." : "Add Account"}
+                  </button>
+                </div>
+              </form>
+            </section>
+          </div>
+        )}
 
         {/* Notification Settings */}
         <div className="settings-card">

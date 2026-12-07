@@ -370,19 +370,6 @@
   display: none;
 }
 
-.qr-capture-input {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  clip-path: inset(50%);
-  border: 0;
-}
-
 .bale-qr-reader video {
   width: 100%;
   max-height: 320px;
@@ -759,6 +746,111 @@
   .bales-toolbar select {
     width: 100%;
     box-sizing: border-box;
+  }
+
+  .bales-table-container {
+    overflow: visible;
+    border: 0;
+    background: transparent;
+  }
+
+  .bales-table {
+    display: block;
+    min-width: 0;
+    border-collapse: separate;
+  }
+
+  .bales-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .bales-table tbody {
+    display: grid;
+    gap: 12px;
+  }
+
+  .bales-table tbody tr:not(.no-bales-row) {
+    display: block;
+    padding: 4px 14px;
+    border: 1px solid #eee;
+    border-radius: 12px;
+    background: #fff;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+  }
+
+  .bales-table tbody tr:not(.no-bales-row):hover {
+    background: #fff;
+  }
+
+  .bales-table td {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 11px 0;
+    border-bottom: 1px solid #f0f0f0;
+    font-size: 14px;
+  }
+
+  .bales-table td::before {
+    flex: 0 0 40%;
+    color: #777;
+    font-size: 12px;
+    font-weight: 600;
+    content: attr(data-label);
+  }
+
+  .bales-table td:first-child {
+    color: #333;
+    font-size: 16px;
+    font-weight: 700;
+  }
+
+  .bales-table td:last-child {
+    border-bottom: 0;
+  }
+
+  .bales-table td[data-label="Actions"] {
+    display: block;
+  }
+
+  .bales-table td[data-label="Actions"]::before {
+    display: block;
+    margin-bottom: 8px;
+  }
+
+  .bales-table .bale-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .bales-table .bale-actions button {
+    min-height: 40px;
+    font-size: 12px;
+  }
+
+  .bales-table tbody tr.no-bales-row {
+    display: block;
+    border: 1px solid #eee;
+    border-radius: 10px;
+    background: #fff;
+  }
+
+  .bales-table td.no-bales {
+    display: block;
+    padding: 24px !important;
+    border: 0;
+  }
+
+  .bales-table td.no-bales::before {
+    content: none;
   }
 
   .bale-modal {

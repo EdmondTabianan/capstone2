@@ -35,11 +35,15 @@ const pages = pageRoutes.reduce((acc, { slug, component }) => {
   return acc;
 }, {});
 
-function PageBySlug() {
+function PageBySlug({ user }) {
   const { slug = 'dashboard' } = useParams();
   const normalizedSlug = String(slug).toLowerCase();
   const pageName = pages[normalizedSlug] || 'Dashboard';
   const PageComponent = componentMap[pageName] || Dashboard;
+
+  if (user?.role !== 'Admin' && ['IncomeReport', 'Settings'].includes(pageName)) {
+    return <Navigate to="/dashboard" replace />;
+  }
 
   return (
     <main className="page-shell">
@@ -54,10 +58,14 @@ function RequireAuth({ user, isCheckingSession }) {
   return user ? <Outlet /> : <Navigate to="/login" state={{ from: location }} replace />;
 }
 
+function RequireAdmin({ user, children }) {
+  return user?.role === 'Admin' ? children : <Navigate to="/dashboard" replace />;
+}
+
 function ProtectedLayout({ user, onLogout, isLoggingOut }) {
   return (
     <div className="app-layout">
-      <Sidebar onLogout={onLogout} />
+      <Sidebar user={user} onLogout={onLogout} />
       <div className="main-content">
         <Outlet context={{ user, onLogout, isLoggingOut }} />
       </div>
@@ -161,9 +169,23 @@ function SlugResolver() {
           <Route path="/product" element={<Products />} />
           <Route path="/Bales" element={<Bales />} />
           <Route path="/supplier" element={<Supplier />} />
-          <Route path="/income-report" element={<IncomeReport />} />
-          <Route path="/settings" element={<Settings />} />
-          <Route path="/:slug" element={<PageBySlug />} />
+          <Route
+            path="/income-report"
+            element={
+              <RequireAdmin user={user}>
+                <IncomeReport />
+              </RequireAdmin>
+            }
+          />
+          <Route
+            path="/settings"
+            element={
+              <RequireAdmin user={user}>
+                <Settings />
+              </RequireAdmin>
+            }
+          />
+          <Route path="/:slug" element={<PageBySlug user={user} />} />
         </Route>
       </Route>
       <Route

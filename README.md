@@ -357,7 +357,7 @@ Service wrappers are organized in:
 - `src/services.js/supplierService.js`
 
 Product and category lists load from the MySQL-backed PHP endpoints. Product writes and category creation are not implemented in the PHP backend yet. Bale and supplier pages use their existing API services.
-The Settings account table loads users from `API/users.php`; the backend requires an active Admin session for this endpoint.
+The Settings account table loads users from `API/users.php`; the backend requires an active Admin session. Admins can add accounts with a name, username, email, password, and role; the backend validates uniqueness and hashes the password before saving.
 
 ## Backup and Data Recovery
 

@@ -1,6 +1,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
+import { useOutletContext } from "react-router-dom";
 import "../../assets/css/Suppliers.css";
 import {
   getSuppliers,
@@ -15,6 +16,8 @@ const emptySupplierForm = {
 };
 
 function Supplier() {
+  const { user } = useOutletContext() || {};
+  const isAdmin = user?.role === "Admin";
   const [suppliers, setSuppliers] = useState([]);
   const [loaded, setLoaded] = useState(false);
   const skipInitialSupplierSaveRef = useRef(true);
@@ -194,9 +197,11 @@ function Supplier() {
             <p>Manage supplier information and records</p>
           </div>
 
-          <button className="add-supplier-btn" onClick={handleOpenAdd}>
-            + Add Supplier
-          </button>
+          {isAdmin && (
+            <button className="add-supplier-btn" onClick={handleOpenAdd}>
+              + Add Supplier
+            </button>
+          )}
         </div>
 
         {/* Summary Cards */}
@@ -217,12 +222,14 @@ function Supplier() {
             <div className="supplier-card-value">{activeSuppliers}</div>
           </div>
 
-          <div className="supplier-card">
-            <div className="supplier-card-label">TOTAL SPENT</div>
-            <div className="supplier-card-value">
-              ₱{totalSpent.toLocaleString("en-PH")}
+          {isAdmin && (
+            <div className="supplier-card">
+              <div className="supplier-card-label">TOTAL SPENT</div>
+              <div className="supplier-card-value">
+                ₱{totalSpent.toLocaleString("en-PH")}
+              </div>
             </div>
-          </div>
+          )}
 
         </div>
 
@@ -268,24 +275,22 @@ function Supplier() {
                 filteredSuppliers.map((supplier) => (
                   <tr key={supplier.id}>
 
-                    <td>
-                      <div className="supplier-name">
-                        {supplier.name}
-                      </div>
-                      <div className="supplier-id">
-                        {supplier.id}
+                    <td data-label="Supplier">
+                      <div className="supplier-card-primary">
+                        <div className="supplier-name">{supplier.name}</div>
+                        <div className="supplier-id">{supplier.id}</div>
                       </div>
                     </td>
 
-                    <td>{supplier.contact}</td>
+                    <td data-label="Contact">{supplier.contact}</td>
 
-                    <td>{supplier.address}</td>
+                    <td data-label="Address">{supplier.address}</td>
 
-                    <td className="supplier-notes">
+                    <td data-label="Notes" className="supplier-notes">
                       {supplier.notes}
                     </td>
 
-                    <td>
+                    <td data-label="Status">
                       <span
                         className={`supplier-status ${supplier.status.toLowerCase()}`}
                       >
@@ -293,7 +298,7 @@ function Supplier() {
                       </span>
                     </td>
 
-                    <td className="supplier-actions">
+                    <td data-label="Actions" className="supplier-actions">
 
                       <button
                         className="supplier-view"
@@ -303,28 +308,32 @@ function Supplier() {
                         View
                       </button>
 
-                      <button
-                        className="supplier-edit"
-                        onClick={() => handleEdit(supplier)}
-                        title="Edit"
-                      >
-                        Edit
-                      </button>
+                      {isAdmin && (
+                        <>
+                          <button
+                            className="supplier-edit"
+                            onClick={() => handleEdit(supplier)}
+                            title="Edit"
+                          >
+                            Edit
+                          </button>
 
-                      <button
-                        className="supplier-delete"
-                        onClick={() => handleDelete(supplier.id)}
-                        title="Delete"
-                      >
-                        Delete
-                      </button>
+                          <button
+                            className="supplier-delete"
+                            onClick={() => handleDelete(supplier.id)}
+                            title="Delete"
+                          >
+                            Delete
+                          </button>
+                        </>
+                      )}
 
                     </td>
 
                   </tr>
                 ))
               ) : (
-                <tr>
+                <tr className="supplier-empty-row">
                   <td colSpan="6" className="supplier-empty">
                     No suppliers found.
                   </td>

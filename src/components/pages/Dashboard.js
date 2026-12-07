@@ -40,6 +40,7 @@ function Dashboard() {
   }, []);
 
   const { bales, products, suppliers } = records;
+  const isAdmin = user?.role === "Admin";
   const displayName = (user?.name || user?.username || "").trim() || "User";
   const nameParts = displayName.trim().split(/\s+/).filter(Boolean);
   const initials = nameParts.length > 1
@@ -60,9 +61,22 @@ function Dashboard() {
     products.map((product) => product.category).filter(Boolean)
   ).size;
   const summaryCards = [
-    { label: "Total Income", value: formatMoney(totalCost + totalProfit) },
-    { label: "Total Expenses", value: formatMoney(totalCost), accent: "red" },
-    { label: "Net Profit", value: formatMoney(totalProfit), accent: "green" },
+    ...(isAdmin
+      ? [
+          { label: "Total Income", value: formatMoney(totalCost + totalProfit) },
+          { label: "Total Expenses", value: formatMoney(totalCost), accent: "red" },
+          { label: "Net Profit", value: formatMoney(totalProfit), accent: "green" },
+        ]
+      : [
+          {
+            label: "Bales Received",
+            value: bales.filter((bale) => bale.received !== false).length,
+          },
+          {
+            label: "Orders Pending",
+            value: bales.filter((bale) => bale.received === false).length,
+          },
+        ]),
     { label: "Products", value: products.length },
     { label: "Categories", value: categoryCount },
     { label: "Suppliers", value: suppliers.length },
@@ -237,7 +251,9 @@ function Dashboard() {
             {purchaseData.length > 0 ? (
               <>
                 <p className="data-chart-caption">
-                  Bar length shows quantity; total cost is listed per purchase.
+                  {isAdmin
+                    ? "Bar length shows quantity; total cost is listed per purchase."
+                    : "Bar length shows the quantity purchased."}
                 </p>
                 <div className="data-chart-list">
                   {purchaseData.map((item, index) => {
@@ -257,7 +273,7 @@ function Dashboard() {
                         </div>
                         <div className="data-chart-item-values">
                           <span>{item?.qty ?? 0} items</span>
-                          <strong>{item?.total ?? "₱0.00"}</strong>
+                          {isAdmin && <strong>{item?.total ?? "₱0.00"}</strong>}
                         </div>
                         <div
                           className="data-chart-track"
@@ -398,8 +414,10 @@ function Dashboard() {
 
       </section>
 
-      {/* Financial Overview Chart */}
-      <section className="chart-panel">
+      {isAdmin && (
+        <>
+          {/* Financial Overview Chart */}
+          <section className="chart-panel">
 
         <div className="chart-header">
 
@@ -526,7 +544,9 @@ function Dashboard() {
           </svg>
 
         </div>
-      </section>
+          </section>
+        </>
+      )}
 
     </div>
   );

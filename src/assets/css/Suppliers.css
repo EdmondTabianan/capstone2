@@ -398,6 +398,115 @@
   }
 }
 
+@media (max-width: 600px) {
+  .supplier-table-container {
+    overflow: visible;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .supplier-table {
+    display: block;
+    white-space: normal;
+  }
+
+  .supplier-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .supplier-table tbody {
+    display: grid;
+    gap: 12px;
+  }
+
+  .supplier-table tbody tr:not(.supplier-empty-row) {
+    display: block;
+    padding: 4px 14px;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    background: #fff;
+    box-shadow: 0 3px 8px rgba(0, 0, 0, 0.05);
+  }
+
+  .supplier-table tbody tr:not(.supplier-empty-row):nth-child(even),
+  .supplier-table tbody tr:not(.supplier-empty-row):hover {
+    background: #fff;
+  }
+
+  .supplier-table td {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 0;
+    border-bottom: 1px solid #edf0f5;
+    font-size: 14px;
+    white-space: normal;
+  }
+
+  .supplier-table td::before {
+    flex: 0 0 35%;
+    color: #65748b;
+    font-size: 12px;
+    font-weight: 600;
+    content: attr(data-label);
+  }
+
+  .supplier-card-primary {
+    min-width: 0;
+  }
+
+  .supplier-table td[data-label="Actions"] {
+    display: block;
+    border-bottom: 0;
+  }
+
+  .supplier-table td[data-label="Actions"]::before {
+    display: block;
+    margin-bottom: 8px;
+  }
+
+  .supplier-table .supplier-actions {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .supplier-table .supplier-actions button {
+    min-height: 40px;
+    border-radius: 6px;
+    background: #f5f7fb;
+  }
+
+  .supplier-table .supplier-actions button:hover {
+    text-decoration: none;
+  }
+
+  .supplier-table tbody tr.supplier-empty-row {
+    display: block;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    background: #fff;
+  }
+
+  .supplier-table td.supplier-empty {
+    display: block;
+    padding: 24px !important;
+    border: 0;
+    text-align: center;
+  }
+
+  .supplier-table td.supplier-empty::before {
+    content: none;
+  }
+}
+
 @media (max-width: 480px) {
   .supplier-summary {
     grid-template-columns: 1fr;

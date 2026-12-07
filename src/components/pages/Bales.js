@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import JsBarcode from "jsbarcode";
 import QRCode from "qrcode";
 import { Html5Qrcode, Html5QrcodeSupportedFormats } from "html5-qrcode";
+import { useOutletContext } from "react-router-dom";
 import "../../assets/css/Bales.css";
 import { getBales, saveBale, saveBales } from "../../services.js/baleService";
 import { getProducts } from "../../services.js/productService";
@@ -131,89 +132,6 @@ const getBaleSellingPrice = (bale, products) => {
   );
 };
 
-const createQrScanCandidates = (file) =>
-  new Promise((resolve, reject) => {
-    const imageUrl = URL.createObjectURL(file);
-    const image = new Image();
-
-    image.onload = async () => {
-      URL.revokeObjectURL(imageUrl);
-
-      try {
-        const candidates = [];
-        const shortestSide = Math.min(image.naturalWidth, image.naturalHeight);
-        const cropSize = Math.floor(shortestSide * 0.75);
-        const cropOutputSize = Math.min(cropSize, 1600);
-        const cropCanvas = document.createElement("canvas");
-        cropCanvas.width = cropOutputSize;
-        cropCanvas.height = cropOutputSize;
-
-        const cropContext = cropCanvas.getContext("2d");
-        if (!cropContext) throw new Error("Unable to prepare the QR photo.");
-
-        cropContext.drawImage(
-          image,
-          (image.naturalWidth - cropSize) / 2,
-          (image.naturalHeight - cropSize) / 2,
-          cropSize,
-          cropSize,
-          0,
-          0,
-          cropOutputSize,
-          cropOutputSize
-        );
-
-        const cropBlob = await new Promise((resolveBlob, rejectBlob) => {
-          cropCanvas.toBlob((result) => {
-            if (result) resolveBlob(result);
-            else rejectBlob(new Error("Unable to prepare the QR photo."));
-          }, "image/png");
-        });
-        candidates.push(new File([cropBlob], "qr-center.png", { type: "image/png" }));
-
-        const longestSide = Math.max(image.naturalWidth, image.naturalHeight);
-        if (longestSide > 1600) {
-          const resizeFactor = 1600 / longestSide;
-          const resizedCanvas = document.createElement("canvas");
-          resizedCanvas.width = Math.round(image.naturalWidth * resizeFactor);
-          resizedCanvas.height = Math.round(image.naturalHeight * resizeFactor);
-
-          const resizedContext = resizedCanvas.getContext("2d");
-          if (!resizedContext) throw new Error("Unable to prepare the QR photo.");
-          resizedContext.drawImage(
-            image,
-            0,
-            0,
-            resizedCanvas.width,
-            resizedCanvas.height
-          );
-
-          const resizedBlob = await new Promise((resolveBlob, rejectBlob) => {
-            resizedCanvas.toBlob((result) => {
-              if (result) resolveBlob(result);
-              else rejectBlob(new Error("Unable to prepare the QR photo."));
-            }, "image/png");
-          });
-          candidates.push(
-            new File([resizedBlob], "qr-resized.png", { type: "image/png" })
-          );
-        } else {
-          candidates.push(file);
-        }
-
-        resolve(candidates);
-      } catch (error) {
-        reject(error);
-      }
-    };
-
-    image.onerror = () => {
-      URL.revokeObjectURL(imageUrl);
-      reject(new Error("Unable to read the camera photo."));
-    };
-    image.src = imageUrl;
-  });
-
 // Normalize the values so the form and table use consistent field names.
 const normalizeBale = (bale) => ({
   ...bale,
@@ -246,6 +164,8 @@ const createEmptyOrder = () => ({
 });
 
 function Bales() {
+  const { user } = useOutletContext() || {};
+  const isAdmin = user?.role === "Admin";
   const [bales, setBales] = useState([]);
   const [loaded, setLoaded] = useState(false);
   const [catalogProducts, setCatalogProducts] = useState([]);
@@ -275,7 +195,6 @@ function Bales() {
   const [labelError, setLabelError] = useState("");
 
   const scanInputRef = useRef(null);
-  const qrCaptureInputRef = useRef(null);
   const qrScanHandlerRef = useRef(null);
   const qrDecodeHandledRef = useRef(false);
   const skipInitialBaleSaveRef = useRef(true);
@@ -359,7 +278,7 @@ function Bales() {
 
     if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
       setCameraError(
-        "Camera access requires a secure HTTPS connection. Open this page using HTTPS or localhost."
+        "Live camera scanning requires HTTPS or localhost. Open this page securely and allow camera access."
       );
       setCameraRequested(false);
       return undefined;
@@ -370,10 +289,7 @@ function Bales() {
     qrDecodeHandledRef.current = false;
 
     const scanner = new Html5Qrcode("bale-qr-reader", {
-      formatsToSupport: [
-        Html5QrcodeSupportedFormats.QR_CODE,
-        Html5QrcodeSupportedFormats.CODE_128,
-      ],
+      formatsToSupport: [Html5QrcodeSupportedFormats.QR_CODE],
       verbose: false,
     });
     setCameraStarting(true);
@@ -746,52 +662,6 @@ function Bales() {
     handleScannedBaleId(scanInput);
   };
 
-  const handleQrImageCapture = async (event) => {
-    const input = event.currentTarget;
-    const image = input.files?.[0];
-    if (!image) return;
-
-    const scanner = new Html5Qrcode("bale-qr-reader", {
-      formatsToSupport: [
-        Html5QrcodeSupportedFormats.QR_CODE,
-        Html5QrcodeSupportedFormats.CODE_128,
-      ],
-      useBarCodeDetectorIfSupported: false,
-      verbose: false,
-    });
-    setCameraError("");
-    setCameraStarting(true);
-
-    try {
-      const candidates = await createQrScanCandidates(image);
-      let decodeError;
-
-      for (const candidate of candidates) {
-        try {
-          const decodedText = await scanner.scanFile(candidate, false);
-          handleScannedBaleId(decodedText);
-          return;
-        } catch (error) {
-          decodeError = error;
-        }
-      }
-
-      console.warn("Unable to decode bale code from camera photo:", decodeError);
-      setCameraError(
-        "No QR code or barcode found. Center the code in the camera and try again."
-      );
-    } catch (error) {
-      console.error("Unable to scan bale code photo:", error);
-      setCameraError(
-        error.message || "Unable to read the photo. Please try again."
-      );
-    } finally {
-      scanner.clear();
-      input.value = "";
-      setCameraStarting(false);
-    }
-  };
-
   const handleInputChange = (event) => {
     const { name, value } = event.target;
     setNewBale((previous) => ({ ...previous, [name]: value }));
@@ -998,9 +868,9 @@ function Bales() {
       `BALE DETAILS\n\n` +
         `Bale ID: ${bale.id}\n` +
         `Supplier: ${bale.supplier}\n` +
-        `Cost: ₱${Number(bale.cost).toLocaleString()}\n` +
+        (isAdmin ? `Cost: ₱${Number(bale.cost).toLocaleString()}\n` : "") +
         `Stock: ${bale.stock}\n` +
-        `Net Profit: ₱${Number(bale.profit).toLocaleString()}\n` +
+        (isAdmin ? `Net Profit: ₱${Number(bale.profit).toLocaleString()}\n` : "") +
         `Date: ${
           bale.received === false
             ? bale.orderDate || "Not available"
@@ -1128,14 +998,18 @@ function Bales() {
           <span>Total Suppliers</span>
           <h2>{totalSuppliers}</h2>
         </div>
-        <div className="summary-card">
-          <span>Total Cost</span>
-          <h2>₱{totalCost.toLocaleString()}</h2>
-        </div>
-        <div className="summary-card">
-          <span>Total Net Profit</span>
-          <h2>₱{totalProfit.toLocaleString()}</h2>
-        </div>
+        {isAdmin && (
+          <>
+            <div className="summary-card">
+              <span>Total Cost</span>
+              <h2>₱{totalCost.toLocaleString()}</h2>
+            </div>
+            <div className="summary-card">
+              <span>Total Net Profit</span>
+              <h2>₱{totalProfit.toLocaleString()}</h2>
+            </div>
+          </>
+        )}
       </div>
 
       <div className="bales-toolbar">
@@ -1176,9 +1050,9 @@ function Bales() {
             <tr>
               <th>Bale ID</th>
               <th>Supplier</th>
-              <th>Cost</th>
+              {isAdmin && <th>Cost</th>}
               <th>Stock</th>
-              <th>Net Profit</th>
+              {isAdmin && <th>Net Profit</th>}
               <th>Date</th>
               <th>Status</th>
               <th>Actions</th>
@@ -1192,10 +1066,14 @@ function Bales() {
 
                 return (
                   <tr key={bale.id}>
-                    <td>{bale.id}</td>
-                    <td>{bale.supplier}</td>
-                    <td>₱{Number(bale.cost).toLocaleString()}</td>
-                    <td>
+                    <td data-label="Bale ID">{bale.id}</td>
+                    <td data-label="Supplier">{bale.supplier}</td>
+                    {isAdmin && (
+                      <td data-label="Cost">
+                        ₱{Number(bale.cost).toLocaleString()}
+                      </td>
+                    )}
+                    <td data-label="Stock">
                       {bale.received === false
                         ? (bale.items || []).reduce(
                             (sum, item) =>
@@ -1204,13 +1082,17 @@ function Bales() {
                           )
                         : bale.stock}
                     </td>
-                    <td>₱{Number(bale.profit).toLocaleString()}</td>
-                    <td>
+                    {isAdmin && (
+                      <td data-label="Net Profit">
+                        ₱{Number(bale.profit).toLocaleString()}
+                      </td>
+                    )}
+                    <td data-label="Date">
                       {bale.received === false
                         ? bale.orderDate || "—"
                         : bale.date || "—"}
                     </td>
-                    <td>
+                    <td data-label="Status">
                       <span
                         className={`status-badge ${status
                           .toLowerCase()
@@ -1219,7 +1101,7 @@ function Bales() {
                         {status}
                       </span>
                     </td>
-                    <td>
+                    <td data-label="Actions">
                       <div className="bale-actions">
                         <button
                           className="view-btn"
@@ -1250,20 +1132,22 @@ function Bales() {
                             Edit Stock
                           </button>
                         )}
-                        <button
-                          className="delete-btn"
-                          onClick={() => handleDelete(bale.id)}
-                        >
-                          Delete
-                        </button>
+                        {isAdmin && (
+                          <button
+                            className="delete-btn"
+                            onClick={() => handleDelete(bale.id)}
+                          >
+                            Delete
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>
                 );
               })
             ) : (
-              <tr>
-                <td colSpan="8" className="no-bales">
+              <tr className="no-bales-row">
+                <td colSpan={isAdmin ? 8 : 6} className="no-bales">
                   No bale records found.
                 </td>
               </tr>
@@ -1285,7 +1169,7 @@ function Bales() {
                       : "Add New Bale"}
                 </h2>
                 <p>
-                  Scan the printed barcode or QR code to load a bale order.
+                  Scan a QR code live or use a handheld barcode scanner to load a bale order.
                 </p>
               </div>
 
@@ -1322,11 +1206,9 @@ function Bales() {
                 <button
                   type="button"
                   className="camera-scan-btn"
-                  disabled={cameraStarting && !cameraRequested}
+                  disabled={!canUseLiveCamera || (cameraStarting && !cameraRequested)}
                   onClick={() => {
-                    if (!canUseLiveCamera) {
-                      qrCaptureInputRef.current?.click();
-                    } else if (cameraRequested) {
+                    if (cameraRequested) {
                       setCameraRequested(false);
                       setCameraStarting(false);
                     } else {
@@ -1336,25 +1218,17 @@ function Bales() {
                   }}
                 >
                   {!canUseLiveCamera
-                    ? cameraStarting
-                      ? "Reading QR photo..."
-                      : "Open camera to scan QR"
+                    ? "Live QR scanning requires HTTPS"
                     : cameraRequested
                       ? cameraStarting
                         ? "Cancel camera"
                         : "Stop camera"
-                      : "Scan QR with camera"}
+                      : "Start Live QR Scanner"}
                 </button>
                 {!canUseLiveCamera && (
-                  <input
-                    ref={qrCaptureInputRef}
-                    className="qr-capture-input"
-                    type="file"
-                    accept="image/*"
-                    capture="environment"
-                    onChange={handleQrImageCapture}
-                    aria-label="Take a photo of the bale QR code"
-                  />
+                  <p className="camera-scan-error" role="status">
+                    Camera access requires HTTPS. Plain HTTP, including a LAN IP address, is blocked by mobile browsers. Localhost is allowed only on the same device.
+                  </p>
                 )}
                 <div
                   id="bale-qr-reader"
