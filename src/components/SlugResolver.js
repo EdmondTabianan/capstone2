@@ -11,6 +11,7 @@ import {
 } from 'react-router-dom';
 import { apiRequest } from '../services.js/Api';
 import Sidebar from './layout/Sidebar';
+import Footer from './layout/Footer';
 import Loading from './layout/Loading';
 import Dashboard from './pages/Dashboard';
 import Products from './pages/Products';
@@ -41,7 +42,7 @@ function PageBySlug({ user }) {
   const pageName = pages[normalizedSlug] || 'Dashboard';
   const PageComponent = componentMap[pageName] || Dashboard;
 
-  if (user?.role !== 'Admin' && ['IncomeReport', 'Settings'].includes(pageName)) {
+  if (user?.role !== 'Admin' && pageName === 'IncomeReport') {
     return <Navigate to="/dashboard" replace />;
   }
 
@@ -68,6 +69,7 @@ function ProtectedLayout({ user, onLogout, isLoggingOut }) {
       <Sidebar user={user} onLogout={onLogout} />
       <div className="main-content">
         <Outlet context={{ user, onLogout, isLoggingOut }} />
+        <Footer user={user} onLogout={onLogout} isLoggingOut={isLoggingOut} />
       </div>
       {isLoggingOut && <Loading message="Logging out..." />}
     </div>
@@ -179,11 +181,7 @@ function SlugResolver() {
           />
           <Route
             path="/settings"
-            element={
-              <RequireAdmin user={user}>
-                <Settings />
-              </RequireAdmin>
-            }
+            element={<Settings />}
           />
           <Route path="/:slug" element={<PageBySlug user={user} />} />
         </Route>

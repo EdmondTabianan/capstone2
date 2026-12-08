@@ -522,78 +522,11 @@
   background: #365bc9;
 }
 
-/* Responsive */
 
-@media (max-width: 1100px) {
-  .income-summary-grid {
-    grid-template-columns: repeat(2, 1fr);
-  }
 
-  .income-details-grid {
-    grid-template-columns: 1fr;
-  }
 
-  .income-chart-header {
-    flex-direction: column;
-    align-items: flex-start;
-  }
 
-  .chart-controls {
-    flex-wrap: wrap;
-  }
-}
 
-@media (max-width: 650px) {
-  .income-report-content {
-    padding: 12px;
-  }
-
-  .income-summary-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .income-report-header {
-    padding: 18px;
-  }
-
-  .income-report-header h1 {
-    font-size: 18px;
-  }
-
-  .chart-controls {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-
-  .chart-legend {
-    flex-wrap: wrap;
-  }
-
-  .chart-tabs button {
-    padding: 9px 11px;
-  }
-
-  .expense-progress-row {
-    grid-template-columns: 1fr 65px;
-  }
-
-  .expense-progress {
-    grid-column: 1 / 2;
-  }
-
-  .expense-percent {
-    grid-column: 2 / 3;
-  }
-
-  .net-profit-banner {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-
-  .report-actions {
-    grid-template-columns: 1fr;
-  }
-}
 
 /* Printing */
 

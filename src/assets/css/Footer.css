@@ -1,0 +1,94 @@
+.app-footer {
+  margin: 1.25rem 0.5rem 0;
+  padding: 1.5rem 1.75rem 1rem;
+  color: #eaf0f8;
+  background: linear-gradient(135deg, #202d3b, #293d51);
+  border-radius: 12px;
+  box-shadow: 0 8px 20px rgba(28, 43, 61, 0.12);
+}
+
+.footer-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(180px, 1fr) minmax(120px, 0.6fr);
+  gap: 2rem;
+  padding-bottom: 1.25rem;
+}
+
+.footer-eyebrow,
+.footer-heading {
+  margin-bottom: 0.55rem;
+  color: #9ebcf5;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.footer-title {
+  margin-bottom: 0.45rem;
+  color: #fff;
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.footer-description {
+  max-width: 34rem;
+  margin: 0;
+  color: rgba(234, 240, 248, 0.76);
+  font-size: 0.88rem;
+  line-height: 1.6;
+}
+
+.footer-account {
+  display: grid;
+  justify-items: start;
+  align-content: start;
+  gap: 0.5rem;
+}
+
+.footer-account .footer-heading {
+  margin-bottom: 0.05rem;
+}
+
+.footer-account a,
+.footer-account button {
+  padding: 0;
+  color: rgba(234, 240, 248, 0.82);
+  background: none;
+  border: 0;
+  font: inherit;
+  font-size: 0.88rem;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.footer-account a:hover,
+.footer-account a:focus-visible,
+.footer-account button:hover,
+.footer-account button:focus-visible {
+  color: #fff;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.footer-account button:disabled {
+  cursor: wait;
+}
+
+.footer-bottom {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem 1.5rem;
+  padding-top: 0.9rem;
+  border-top: 1px solid rgba(234, 240, 248, 0.16);
+  color: rgba(234, 240, 248, 0.68);
+  font-size: 0.78rem;
+}
+
+.footer-bottom p {
+  margin: 0;
+}
+
+
+
+

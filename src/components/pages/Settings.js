@@ -13,6 +13,10 @@ function Settings() {
   const [addAccountLoading, setAddAccountLoading] = useState(false);
   const [addAccountError, setAddAccountError] = useState("");
   const [accountsNotice, setAccountsNotice] = useState("");
+  const [accountDialog, setAccountDialog] = useState("");
+  const [selectedAccount, setSelectedAccount] = useState(null);
+  const [accountActionError, setAccountActionError] = useState("");
+  const [accountActionLoadingId, setAccountActionLoadingId] = useState(null);
 
   useEffect(() => {
     if (user?.role !== "Admin") {
@@ -70,6 +74,106 @@ function Settings() {
     } finally {
       setAddAccountLoading(false);
     }
+  }
+
+  async function handleEditAccount(event) {
+    event.preventDefault();
+    setAccountActionLoadingId(selectedAccount.id);
+    setAccountActionError("");
+
+    const formData = new FormData(event.currentTarget);
+    try {
+      const response = await apiRequest("API/users", {
+        method: "PUT",
+        body: {
+          id: selectedAccount.id,
+          name: formData.get("name"),
+          username: formData.get("username"),
+          email: formData.get("email"),
+          role: formData.get("role"),
+        },
+      });
+      if (!response?.user) {
+        throw new Error("The server did not return the updated account.");
+      }
+
+      setAccounts((currentAccounts) =>
+        currentAccounts.map((account) =>
+          String(account.id) === String(response.user.id) ? response.user : account
+        )
+      );
+      setAccountsNotice("Account updated successfully.");
+      setAccountDialog("");
+      setSelectedAccount(null);
+    } catch (error) {
+      setAccountActionError(error.message || "Unable to update account.");
+    } finally {
+      setAccountActionLoadingId(null);
+    }
+  }
+
+  async function handleAccountStatusChange(account) {
+    const nextStatus = account.status === "Active" ? "Inactive" : "Active";
+    const action = nextStatus === "Inactive" ? "suspend" : "reactivate";
+    if (!window.confirm(`Are you sure you want to ${action} ${account.username}'s account?`)) {
+      return;
+    }
+
+    setAccountActionLoadingId(account.id);
+    setAccountActionError("");
+    try {
+      const response = await apiRequest("API/users", {
+        method: "PUT",
+        body: { id: account.id, status: nextStatus },
+      });
+      if (!response?.user) {
+        throw new Error("The server did not return the updated account.");
+      }
+
+      setAccounts((currentAccounts) =>
+        currentAccounts.map((currentAccount) =>
+          String(currentAccount.id) === String(response.user.id)
+            ? response.user
+            : currentAccount
+        )
+      );
+      setAccountsNotice(`Account ${nextStatus === "Inactive" ? "suspended" : "reactivated"} successfully.`);
+    } catch (error) {
+      setAccountActionError(error.message || `Unable to ${action} account.`);
+    } finally {
+      setAccountActionLoadingId(null);
+    }
+  }
+
+  if (user?.role !== "Admin") {
+    return (
+      <div className="settings-page">
+        <div className="settings-title">
+          <div>
+            <h2>Account Settings</h2>
+            <p>Review your account session and sign out when you are finished.</p>
+          </div>
+        </div>
+
+        <div className="settings-grid">
+          <div className="settings-card">
+            <h3>Account Session</h3>
+            <p>
+              Signed in as {user?.name || user?.username || "User"}
+              {user?.role ? ` (${user.role})` : ""}.
+            </p>
+            <button
+              className="settings-save"
+              type="button"
+              onClick={onLogout}
+              disabled={isLoggingOut}
+            >
+              {isLoggingOut ? "Logging out..." : "Log out"}
+            </button>
+          </div>
+        </div>
+      </div>
+    );
   }
 
   return (
@@ -166,6 +270,9 @@ function Settings() {
           </div>
 
           {accountsNotice && <p className="account-notice" role="status">{accountsNotice}</p>}
+          {accountActionError && accountDialog !== "edit" && (
+            <p className="account-form-error" role="alert">{accountActionError}</p>
+          )}
 
           {/* Account Summary */}
           <div className="account-summary">
@@ -236,9 +343,44 @@ function Settings() {
 
                     <td>
                       <div className="account-actions">
-                        <button title="View">View</button>
-                        <button title="Edit">Edit</button>
-                        <button title="Delete">Delete</button>
+                        <button
+                          type="button"
+                          title={`View ${account.username}`}
+                          onClick={() => {
+                            setSelectedAccount(account);
+                            setAccountDialog("view");
+                            setAccountActionError("");
+                          }}
+                        >
+                          View
+                        </button>
+                        <button
+                          type="button"
+                          title={`Edit ${account.username}`}
+                          onClick={() => {
+                            setSelectedAccount(account);
+                            setAccountDialog("edit");
+                            setAccountActionError("");
+                          }}
+                          disabled={accountActionLoadingId === account.id}
+                        >
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          title={`${account.status === "Active" ? "Suspend" : "Reactivate"} ${account.username}`}
+                          onClick={() => handleAccountStatusChange(account)}
+                          disabled={
+                            accountActionLoadingId === account.id ||
+                            Number(account.id) === Number(user?.id)
+                          }
+                        >
+                          {accountActionLoadingId === account.id
+                            ? "Saving..."
+                            : account.status === "Active"
+                              ? "Suspend"
+                              : "Reactivate"}
+                        </button>
                       </div>
                     </td>
 
@@ -312,6 +454,121 @@ function Settings() {
                   </button>
                   <button className="settings-save" type="submit" disabled={addAccountLoading}>
                     {addAccountLoading ? "Adding..." : "Add Account"}
+                  </button>
+                </div>
+              </form>
+            </section>
+          </div>
+        )}
+
+        {accountDialog === "view" && selectedAccount && (
+          <div className="account-modal-backdrop">
+            <section
+              className="account-modal"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="view-account-title"
+            >
+              <h3 id="view-account-title">Account Details</h3>
+              <dl className="account-details">
+                <dt>Account ID</dt><dd>{selectedAccount.id}</dd>
+                <dt>Username</dt><dd>{selectedAccount.username}</dd>
+                <dt>Full Name</dt><dd>{selectedAccount.name}</dd>
+                <dt>Email Address</dt><dd>{selectedAccount.email}</dd>
+                <dt>Role</dt><dd>{selectedAccount.role}</dd>
+                <dt>Status</dt><dd>{selectedAccount.status}</dd>
+              </dl>
+              <div className="account-modal-actions">
+                <button
+                  className="account-modal-cancel"
+                  type="button"
+                  onClick={() => {
+                    setAccountDialog("");
+                    setSelectedAccount(null);
+                  }}
+                >
+                  Close
+                </button>
+              </div>
+            </section>
+          </div>
+        )}
+
+        {accountDialog === "edit" && selectedAccount && (
+          <div className="account-modal-backdrop">
+            <section
+              className="account-modal"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="edit-account-title"
+            >
+              <h3 id="edit-account-title">Edit Account</h3>
+              <p>Update this user's account details.</p>
+              <form onSubmit={handleEditAccount}>
+                <div className="settings-field">
+                  <label htmlFor="edit-account-name">Full Name</label>
+                  <input
+                    id="edit-account-name"
+                    name="name"
+                    type="text"
+                    maxLength="100"
+                    defaultValue={selectedAccount.name}
+                    required
+                  />
+                </div>
+                <div className="settings-field">
+                  <label htmlFor="edit-account-username">Username</label>
+                  <input
+                    id="edit-account-username"
+                    name="username"
+                    type="text"
+                    maxLength="50"
+                    defaultValue={selectedAccount.username}
+                    required
+                  />
+                </div>
+                <div className="settings-field">
+                  <label htmlFor="edit-account-email">Email Address</label>
+                  <input
+                    id="edit-account-email"
+                    name="email"
+                    type="email"
+                    maxLength="150"
+                    defaultValue={selectedAccount.email}
+                    required
+                  />
+                </div>
+                <div className="settings-field">
+                  <label htmlFor="edit-account-role">Role</label>
+                  <select
+                    id="edit-account-role"
+                    name="role"
+                    defaultValue={selectedAccount.role}
+                    required
+                  >
+                    <option value="Staff">Staff</option>
+                    <option value="Admin">Admin</option>
+                  </select>
+                </div>
+                {accountActionError && <p className="account-form-error" role="alert">{accountActionError}</p>}
+                <div className="account-modal-actions">
+                  <button
+                    className="account-modal-cancel"
+                    type="button"
+                    onClick={() => {
+                      setAccountDialog("");
+                      setSelectedAccount(null);
+                    }}
+                    disabled={accountActionLoadingId === selectedAccount.id}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    className="settings-save"
+                    type="submit"
+                    disabled={accountActionLoadingId === selectedAccount.id}
+                  >
+                    {accountActionLoadingId === selectedAccount.id ? "Saving..." : "Save Changes"}
                   </button>
                 </div>
               </form>

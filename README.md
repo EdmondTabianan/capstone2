@@ -223,6 +223,8 @@ It is designed to integrate with a separate PHP/MySQL backend in `C:\xampp\htdoc
 
 The sidebar is fixed on desktop and becomes a slide-out navigation drawer on screens below 981 pixels. The 560-pixel breakpoint adjusts summaries and page spacing for small screens.
 
+Authenticated pages include a branded footer with quick links to the main inventory screens. Its three-column desktop layout adapts to two columns on tablets and a stacked layout on narrow mobile screens; the copyright year updates automatically.
+
 The login form posts credentials to `API/login.php`; the backend creates an
 HttpOnly session cookie. Existing pages redirect to `/login` until the login
 request succeeds. The frontend's user profile is kept in memory and resets on
@@ -248,7 +250,10 @@ Settings page and destroys the backend session.
 |   |-- assets/css/
 |   |-- components/
 |   |   |-- SlugResolver.js
-|   |   |-- layout/Sidebar.js
+|   |   |-- layout/
+|   |   |   |-- Footer.js
+|   |   |   |-- Footer.css
+|   |   |   `-- Sidebar.js
 |   |   `-- pages/
 |   |       |-- Dashboard.js
 |   |       |-- Products.js
