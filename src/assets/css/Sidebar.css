@@ -3,3 +3,16 @@
 .mobile-header {
     display: none;
 }
+
+.nav-action {
+    width: 100%;
+    border: 0;
+    background: transparent;
+    text-align: left;
+    cursor: pointer;
+}
+
+.nav-action:disabled {
+    cursor: wait;
+    opacity: 0.7;
+}

@@ -66,10 +66,10 @@ function RequireAdmin({ user, children }) {
 function ProtectedLayout({ user, onLogout, isLoggingOut }) {
   return (
     <div className="app-layout">
-      <Sidebar user={user} onLogout={onLogout} />
+      <Sidebar user={user} onLogout={onLogout} isLoggingOut={isLoggingOut} />
       <div className="main-content">
         <Outlet context={{ user, onLogout, isLoggingOut }} />
-        <Footer user={user} onLogout={onLogout} isLoggingOut={isLoggingOut} />
+        <Footer />
       </div>
       {isLoggingOut && <Loading message="Logging out..." />}
     </div>

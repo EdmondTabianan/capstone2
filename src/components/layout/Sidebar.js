@@ -1,17 +1,18 @@
 import { useEffect, useState } from 'react';
 import { NavLink } from 'react-router-dom';
+import { BarChart3, Boxes, LayoutDashboard, LogOut, Package, Settings, Truck } from 'lucide-react';
 import "../../assets/css/Sidebar.css";
 
 const links = [
-  { to: '/dashboard', label: 'Dashboard' },
-  { to: '/product', label: 'Product' },
-  { to: '/Bales', label: 'Bales' },
-  { to: '/supplier', label: 'Supplier' },
-  { to: '/income-report', label: 'Income Report' },
-  { to: '/settings', label: 'Settings' },
+  { to: '/dashboard', label: 'Dashboard', Icon: LayoutDashboard },
+  { to: '/product', label: 'Product', Icon: Package },
+  { to: '/Bales', label: 'Bales', Icon: Boxes },
+  { to: '/supplier', label: 'Supplier', Icon: Truck },
+  { to: '/income-report', label: 'Income Report', Icon: BarChart3 },
+  { to: '/settings', label: 'Settings', Icon: Settings },
 ];
 
-function Sidebar({ user }) {
+function Sidebar({ user, onLogout, isLoggingOut }) {
   const [isOpen, setIsOpen] = useState(false);
   const visibleLinks = user?.role === 'Admin'
     ? links
@@ -65,7 +66,7 @@ function Sidebar({ user }) {
         </div>
 
         <nav className="sidebar-nav">
-          {visibleLinks.map(({ to, label }) => (
+          {visibleLinks.map(({ to, label, Icon }) => (
             <NavLink
               key={to}
               to={to}
@@ -73,16 +74,27 @@ function Sidebar({ user }) {
               className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
             >
               <span className="nav-icon" aria-hidden="true">
-                {label === 'Dashboard' && '▣'}
-                {label === 'Product' && '◫'}
-                {label === 'Bales' && '◈'}
-                {label === 'Supplier' && '◧'}
-                {label === 'Income Report' && '◩'}
-                {label === 'Settings' && '⚙'}
+                <Icon size={18} strokeWidth={2} />
               </span>
               {label}
             </NavLink>
           ))}
+          {user?.role === 'Staff' && (
+            <button
+              type="button"
+              className="nav-item nav-action"
+              onClick={() => {
+                setIsOpen(false);
+                onLogout();
+              }}
+              disabled={isLoggingOut}
+            >
+              <span className="nav-icon" aria-hidden="true">
+                <LogOut size={18} strokeWidth={2} />
+              </span>
+              {isLoggingOut ? 'Logging out...' : 'Log out'}
+            </button>
+          )}
         </nav>
       </aside>
     </>

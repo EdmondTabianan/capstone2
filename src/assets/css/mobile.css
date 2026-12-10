@@ -102,33 +102,7 @@
 /* Footer */
 @media (max-width: 700px) {
   .app-footer {
-    margin: 1rem 0.25rem 0;
-    padding: 1.25rem 1.1rem 0.9rem;
-  }
-
-  .footer-main {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 1.5rem 1rem;
-  }
-
-  .footer-brand {
-    grid-column: 1 / -1;
-  }
-}
-
-@media (max-width: 480px) {
-  .footer-main {
-    grid-template-columns: 1fr;
-    gap: 1.25rem;
-  }
-
-  .footer-brand {
-    grid-column: auto;
-  }
-
-  .footer-bottom {
-    flex-direction: column;
-    gap: 0.45rem;
+    margin: 1rem 0 0;
   }
 }
 

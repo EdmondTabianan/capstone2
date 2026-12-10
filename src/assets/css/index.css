@@ -151,9 +151,6 @@ button, input, select, textarea {
 }
 
 .dashboard-header {
-  background: rgba(255, 255, 255, 0.5);
-  border-radius: 10px;
-  padding: 0.9rem 1.2rem;
   margin-bottom: 1.1rem;
 }
 

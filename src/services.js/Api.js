@@ -22,7 +22,9 @@ export async function apiRequest(endpoint, options = {}) {
   }
 
   const { method = "GET", body, headers = {}, ...fetchOptions } = options;
-  const response = await fetch(`${API_BASE_URL}/${endpoint}.php`, {
+  const [endpointPath, query = ""] = endpoint.split("?", 2);
+  const endpointUrl = `${API_BASE_URL}/${endpointPath}.php${query ? `?${query}` : ""}`;
+  const response = await fetch(endpointUrl, {
     ...fetchOptions,
     method,
     credentials: fetchOptions.credentials || "include",
