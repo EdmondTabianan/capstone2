@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useOutletContext } from "react-router-dom";
+import Loading from "../layout/Loading";
 import {
   Activity,
   AlertTriangle,
@@ -533,6 +534,9 @@ function Dashboard() {
 
   return (
     <div className="dashboard-page">
+      {(inventoryLoading || reportsLoading) && (
+        <Loading message="Loading dashboard data..." />
+      )}
       <header className="dashboard-toolbar">
         <div className="dashboard-welcome">
           <div>

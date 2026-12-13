@@ -36,21 +36,61 @@ export async function apiRequest(endpoint, options = {}) {
     ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
   });
 
+  const contentType = response.headers.get("content-type") || "";
+  const isJsonContentType =
+    /^(application\/json|application\/[\w.+-]+\+json)(?:\s*;|$)/i.test(
+      contentType
+    );
   let data = null;
   const responseText = await response.text();
   if (responseText) {
     try {
       data = JSON.parse(responseText);
     } catch {
-      if (response.ok) {
-        throw new Error(`${endpoint} API returned invalid JSON.`);
-      }
+      console.error("Invalid API JSON response:", {
+        url: endpointUrl,
+        status: response.status,
+        contentType: contentType || null,
+        response: responseText.slice(0, 1000),
+      });
+      const error = new Error(
+        `${endpoint} API returned invalid JSON (HTTP ${response.status}, content-type ${contentType || "missing"}).`
+      );
+      error.status = response.status;
+      throw error;
     }
+  } else {
+    console.error("Empty API response:", {
+      url: endpointUrl,
+      status: response.status,
+      contentType: contentType || null,
+    });
+    const error = new Error(
+      `${endpoint} API returned an empty response (HTTP ${response.status}).`
+    );
+    error.status = response.status;
+    throw error;
+  }
+
+  if (!isJsonContentType) {
+    console.error("Unexpected API response content type:", {
+      url: endpointUrl,
+      status: response.status,
+      contentType: contentType || null,
+      response: responseText.slice(0, 1000),
+    });
+    const error = new Error(
+      `${endpoint} API returned an unexpected content type: ${contentType || "missing"} (HTTP ${response.status}).`
+    );
+    error.status = response.status;
+    throw error;
   }
 
   if (!response.ok) {
     const error = new Error(
-      data?.error || `${endpoint} request failed: ${response.status}`
+      data?.error ||
+        data?.message ||
+        `${endpoint} request failed: ${response.status}`
     );
     error.status = response.status;
     throw error;
