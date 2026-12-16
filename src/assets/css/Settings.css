@@ -1,4 +1,3 @@
-
 .settings-page {
   width: 100%;
   min-width: 0;
@@ -377,4 +376,104 @@
   background: #4d75e8;
   color: white;
   border-color: #4d75e8;
+}
+
+/* Backup & Restore */
+.backup-card {
+  grid-column: 1 / -1;
+}
+
+.settings-card.backup-card > p {
+  color: #5a6a80;
+}
+
+.backup-card .settings-save:not(.backup-restore-button) {
+  background: #3b5bd0;
+}
+
+.backup-card .settings-save:not(.backup-restore-button):hover:not(:disabled) {
+  background: #2f4bb0;
+}
+
+.backup-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.backup-action {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+  padding: 18px;
+  border: 1px solid #e1e6ef;
+  border-radius: 10px;
+}
+
+.backup-action small {
+  margin-bottom: 8px;
+  color: #5a6a80;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.settings-save.backup-restore-button {
+  background: #c62828;
+}
+
+.settings-save.backup-restore-button:hover:not(:disabled) {
+  background: #a31f1f;
+}
+
+.settings-save:disabled {
+  opacity: .55;
+  cursor: not-allowed;
+}
+
+.settings-card > p.backup-notice {
+  margin: 16px 0 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.backup-notice-ok {
+  color: #0a6a4c !important;
+}
+
+.backup-notice-error {
+  color: #b3261e !important;
+}
+
+.backup-modal .backup-warning {
+  margin: 0 0 18px;
+  color: #5a6a80;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.backup-modal .backup-detail {
+  margin: 0 0 8px;
+  color: #5a6a80;
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.backup-modal input[type="file"] {
+  width: 100%;
+  font-size: 13px;
+}
+
+@media (max-width: 720px) {
+  .backup-actions {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .backup-action .settings-save,
+  .backup-modal .settings-save,
+  .backup-modal .account-modal-cancel {
+    min-height: 44px;
+  }
 }

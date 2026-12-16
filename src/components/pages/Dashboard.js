@@ -123,6 +123,49 @@ const csvValue = (value) => {
   return `"${text.replace(/"/g, '""')}"`;
 };
 
+const MAX_DAILY_BUCKETS = 31;
+
+// Daily bars for ranges up to a month, monthly bars for anything longer.
+const buildSalesBuckets = (range, sales) => {
+  if (!range) return { daily: false, buckets: [] };
+  const start = new Date(`${range.from}T00:00:00`);
+  const end = new Date(`${range.to}T00:00:00`);
+  const dayCount = Math.round((end - start) / 86400000) + 1;
+  const daily = dayCount <= MAX_DAILY_BUCKETS;
+  const buckets = new Map();
+
+  if (daily) {
+    const labelFormat = new Intl.DateTimeFormat("en-PH", {
+      day: "numeric",
+      month: "short",
+    });
+    for (let cursor = new Date(start); cursor <= end; cursor.setDate(cursor.getDate() + 1)) {
+      const key = formatDateInput(cursor);
+      buckets.set(key, { key, label: labelFormat.format(cursor), total: 0 });
+    }
+  } else {
+    const labelFormat = new Intl.DateTimeFormat("en-PH", {
+      month: "short",
+      year: "2-digit",
+    });
+    const cursor = new Date(start.getFullYear(), start.getMonth(), 1);
+    const finalMonth = new Date(end.getFullYear(), end.getMonth(), 1);
+    while (cursor <= finalMonth) {
+      const key = `${cursor.getFullYear()}-${String(cursor.getMonth() + 1).padStart(2, "0")}`;
+      buckets.set(key, { key, label: labelFormat.format(cursor), total: 0 });
+      cursor.setMonth(cursor.getMonth() + 1);
+    }
+  }
+
+  sales.forEach((sale) => {
+    const datePart = String(sale.date).slice(0, 10);
+    const key = daily ? datePart : datePart.slice(0, 7);
+    if (buckets.has(key)) buckets.get(key).total += Number(sale.total || 0);
+  });
+
+  return { daily, buckets: [...buckets.values()] };
+};
+
 function Dashboard() {
   const { user } = useOutletContext() || {};
   const isAdmin = user?.role === "Admin";
@@ -235,14 +278,10 @@ function Dashboard() {
   }, [printReportType]);
 
   const { bales, products, suppliers, categories } = inventory;
-  const currentMonthRange = useMemo(
-    () => getDateRange("month"),
-    []
-  );
-  const receivedThisMonth = bales.filter(
+  const receivedInRange = bales.filter(
     (bale) =>
       bale.received !== false &&
-      isDateInRange(bale.date || bale.receivedAt, currentMonthRange)
+      isDateInRange(bale.receivedAt || bale.date, dateRange)
   ).length;
   const pendingOrders = bales.filter(
     (bale) =>
@@ -285,8 +324,12 @@ function Dashboard() {
         String(first.orderDate || first.date || "")
       )
     );
-  const completedSales = reports.sales.filter(
-    (sale) => String(sale.status).toLowerCase() === "completed"
+  const completedSales = useMemo(
+    () =>
+      reports.sales.filter(
+        (sale) => String(sale.status).toLowerCase() === "completed"
+      ),
+    [reports.sales]
   );
   const salesTotal = completedSales.reduce(
     (sum, sale) => sum + Number(sale.total || 0),
@@ -309,37 +352,10 @@ function Dashboard() {
     0
   );
   const netProfit = salesTotal - costOfGoodsSold - expenseTotal;
-  const salesByMonth = useMemo(() => {
-    const buckets = new Map();
-    if (!dateRange) return [];
-
-    const start = new Date(`${dateRange.from}T00:00:00`);
-    const end = new Date(`${dateRange.to}T00:00:00`);
-    const cursor = new Date(start.getFullYear(), start.getMonth(), 1);
-    const finalMonth = new Date(end.getFullYear(), end.getMonth(), 1);
-
-    while (cursor <= finalMonth) {
-      const key = `${cursor.getFullYear()}-${String(cursor.getMonth() + 1).padStart(2, "0")}`;
-      buckets.set(key, {
-        key,
-        label: new Intl.DateTimeFormat("en-PH", {
-          month: "short",
-          year: "2-digit",
-        }).format(cursor),
-        total: 0,
-      });
-      cursor.setMonth(cursor.getMonth() + 1);
-    }
-
-    completedSales.forEach((sale) => {
-      const date = new Date(`${String(sale.date).slice(0, 10)}T00:00:00`);
-      const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
-      if (buckets.has(key)) {
-        buckets.get(key).total += Number(sale.total || 0);
-      }
-    });
-    return [...buckets.values()];
-  }, [completedSales, dateRange]);
+  const { daily: salesChartDaily, buckets: salesBuckets } = useMemo(
+    () => buildSalesBuckets(dateRange, completedSales),
+    [completedSales, dateRange]
+  );
   const supplierPerformance = useMemo(() => {
     const totals = new Map();
     filteredPurchases.forEach((bale) => {
@@ -471,8 +487,8 @@ function Dashboard() {
   const statCards = [
     {
       label: "Bales Received",
-      value: receivedThisMonth,
-      description: "Received this month",
+      value: receivedInRange,
+      description: "Received in selected range",
       Icon: Boxes,
       color: "blue",
     },
@@ -514,14 +530,15 @@ function Dashboard() {
     },
   ];
 
-  const chartWidth = Math.max(680, salesByMonth.length * 72);
+  const chartWidth = Math.max(680, salesBuckets.length * (salesChartDaily ? 40 : 72));
   const chartHeight = 270;
   const chartLeft = 52;
   const chartRight = chartWidth - 24;
   const chartTop = 22;
   const chartBottom = 218;
-  const maxSales = Math.max(...salesByMonth.map((month) => month.total), 1);
-  const chartSlot = (chartRight - chartLeft) / Math.max(salesByMonth.length, 1);
+  const maxSales = Math.max(...salesBuckets.map((bucket) => bucket.total), 1);
+  const chartSlot = (chartRight - chartLeft) / Math.max(salesBuckets.length, 1);
+  const labelStride = Math.max(1, Math.ceil(56 / chartSlot));
   const maxTopProductUnits = Math.max(
     ...topProducts.map((product) => Number(product.unitsSold || 0)),
     1
@@ -865,19 +882,19 @@ function Dashboard() {
               <div className="panel-heading">
                 <div className="panel-title-icon blue-icon"><BarChart3 size={19} /></div>
                 <div>
-                  <h3>Monthly Sales Overview</h3>
-                  <p>Completed sales · {periodLabel}</p>
+                  <h3>{salesChartDaily ? "Daily" : "Monthly"} Sales Overview</h3>
+                  <p>Completed sales by {salesChartDaily ? "day" : "month"} · {periodLabel}</p>
                 </div>
               </div>
               {reportsLoading ? (
                 <p className="empty-state">Loading sales data…</p>
-              ) : salesByMonth.length > 0 ? (
+              ) : salesBuckets.length > 0 ? (
                 <div className="sales-chart-scroll">
                   <svg
                     className="sales-chart-svg"
                     viewBox={`0 0 ${chartWidth} ${chartHeight}`}
                     role="img"
-                    aria-label={`Monthly sales from ${periodLabel}`}
+                    aria-label={`${salesChartDaily ? "Daily" : "Monthly"} sales from ${periodLabel}`}
                   >
                     {[0, 0.5, 1].map((fraction) => {
                       const y = chartBottom - fraction * (chartBottom - chartTop);
@@ -890,10 +907,10 @@ function Dashboard() {
                         </g>
                       );
                     })}
-                    {salesByMonth.map((month, index) => {
+                    {salesBuckets.map((month, index) => {
                       const barHeight = (month.total / maxSales) * (chartBottom - chartTop);
-                      const x = chartLeft + index * chartSlot + chartSlot * 0.25;
-                      const width = Math.max(12, chartSlot * 0.5);
+                      const width = Math.min(56, Math.max(10, chartSlot * 0.55));
+                      const x = chartLeft + index * chartSlot + (chartSlot - width) / 2;
                       return (
                         <g key={month.key}>
                           <rect
@@ -906,14 +923,16 @@ function Dashboard() {
                           >
                             <title>{`${month.label}: ${formatMoney(month.total)}`}</title>
                           </rect>
-                          <text
-                            x={x + width / 2}
-                            y={chartBottom + 22}
-                            textAnchor="middle"
-                            className="chart-axis-label"
-                          >
-                            {month.label}
-                          </text>
+                          {index % labelStride === 0 && (
+                            <text
+                              x={x + width / 2}
+                              y={chartBottom + 22}
+                              textAnchor="middle"
+                              className="chart-axis-label"
+                            >
+                              {month.label}
+                            </text>
+                          )}
                         </g>
                       );
                     })}

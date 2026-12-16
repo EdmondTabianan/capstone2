@@ -980,7 +980,8 @@ function Bales() {
             onClick={handleOpenAdd}
             disabled={!loaded}
           >
-            + Add Bale
+            {/* + Add Bale */}
+            Receive Bale
           </button>
         </div>
       </div>

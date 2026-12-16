@@ -1,4 +1,3 @@
-
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Package,
@@ -10,7 +9,6 @@ import {
   Pencil,
   Trash2,
   Eye,
-  ChevronDown,
   X,
 } from "lucide-react";
 import { useOutletContext } from "react-router-dom";
@@ -37,7 +35,6 @@ function Products() {
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("ALL PRODUCT");
   const [status, setStatus] = useState("ALL");
-  const [expandedCategory, setExpandedCategory] = useState(null);
   const [activeModal, setActiveModal] = useState(null);
   const [selectedProduct, setSelectedProduct] = useState(null);
   const [editPrice, setEditPrice] = useState("");
@@ -317,12 +314,6 @@ function Products() {
     }
   };
 
-  const toggleCategory = (categoryName) => {
-    setExpandedCategory((current) =>
-      current === categoryName ? null : categoryName
-    );
-  };
-
   return (
     <section className="products-page">
 
@@ -427,22 +418,10 @@ function Products() {
               ([categoryName, categoryProducts]) => (
 
                 <div
-                  className={`category-product-card ${
-                    expandedCategory === categoryName ? "expanded" : ""
-                  }`}
+                  className="category-product-card"
                   key={categoryName}
                 >
-                  <button
-                    type="button"
-                    className="category-accordion-header"
-                    aria-expanded={expandedCategory === categoryName}
-                    aria-controls={
-                      expandedCategory === categoryName
-                        ? `category-${categoryName.toLowerCase()}`
-                        : undefined
-                    }
-                    onClick={() => toggleCategory(categoryName)}
-                  >
+                  <div className="category-card-header">
                     <div className="category-title">
                       <div
                         className={`category-icon ${categoryName.toLowerCase()}`}
@@ -458,19 +437,22 @@ function Products() {
                         <p>{categoryProducts.length} product records</p>
                       </div>
                     </div>
-                    <ChevronDown
-                      className={`category-accordion-chevron ${
-                        expandedCategory === categoryName ? "expanded" : ""
-                      }`}
-                      size={20}
-                    />
-                  </button>
-
-                  {expandedCategory === categoryName && (
-                    <div
-                      className="category-product-list"
-                      id={`category-${categoryName.toLowerCase()}`}
+                    <ul
+                      className="category-type-chips"
+                      aria-label={`${categoryName} product types`}
                     >
+                      {[...new Set(categoryProducts.map((item) => item.type))].map(
+                        (typeName) => (
+                          <li key={typeName}>{typeName}</li>
+                        )
+                      )}
+                    </ul>
+                  </div>
+
+                  <div
+                    className="category-product-list"
+                    id={`category-${categoryName.toLowerCase()}`}
+                  >
                       {categoryProducts.map((product) => {
 
                       const remaining =
@@ -596,8 +578,7 @@ function Products() {
 
                       );
                         })}
-                      </div>
-                    )}
+                  </div>
                 </div>
 
               )

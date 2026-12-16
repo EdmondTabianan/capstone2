@@ -16,6 +16,14 @@ const API_BASE_URL = useDevelopmentProxy
   (_, protocol) => `${protocol}${currentHost}`
 );
 
+export function buildApiUrl(endpoint) {
+  if (!API_BASE_URL) {
+    throw new Error("REACT_APP_API_URL is not configured.");
+  }
+  const [endpointPath, query = ""] = endpoint.split("?", 2);
+  return `${API_BASE_URL}/${endpointPath}.php${query ? `?${query}` : ""}`;
+}
+
 export async function apiRequest(endpoint, options = {}) {
   if (!API_BASE_URL) {
     throw new Error("REACT_APP_API_URL is not configured.");

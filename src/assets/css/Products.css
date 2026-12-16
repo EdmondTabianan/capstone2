@@ -1,4 +1,3 @@
-
 .products-page {
   background: #f3f4f9;
   min-height: 100vh;
@@ -215,8 +214,8 @@
 
 .category-card-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
-  gap: 14px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
   margin-top: 20px;
   align-items: start;
 }
@@ -229,26 +228,13 @@
   overflow: hidden;
 }
 
-.category-accordion-header {
+.category-card-header {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: 100%;
+  flex-direction: column;
+  gap: 12px;
   padding: 18px;
-  border: 0;
+  border-bottom: 1px solid #eef2f7;
   background: #fff;
-  color: inherit;
-  cursor: pointer;
-  text-align: left;
-}
-
-.category-accordion-header:hover {
-  background: #f8faff;
-}
-
-.category-accordion-header:focus-visible {
-  outline: 2px solid #4d75e8;
-  outline-offset: -2px;
 }
 
 .category-title {
@@ -285,46 +271,30 @@
   margin: 5px 0 0;
 }
 
-.category-accordion-chevron {
-  flex: 0 0 auto;
-  color: #64748b;
-  transition: transform 160ms ease;
+.category-type-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-.category-accordion-chevron.expanded {
-  transform: rotate(180deg);
+.category-type-chips li {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #eef2fb;
+  color: #3d5aa8;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
 }
 
 .category-product-list {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
   gap: 12px;
-  padding: 0 18px 18px;
-}
-
-@media (min-width: 769px) {
-  .category-product-card.expanded {
-    position: relative;
-    z-index: 5;
-    overflow: visible;
-  }
-
-  .category-product-list {
-    position: absolute;
-    top: calc(100% - 1px);
-    right: 0;
-    left: 0;
-    z-index: 1;
-    max-height: 65vh;
-    overflow-y: auto;
-    box-sizing: border-box;
-    padding: 14px 18px 18px;
-    border: 1px solid #e5eaf1;
-    border-top: 0;
-    border-radius: 0 0 12px 12px;
-    background: #fff;
-    box-shadow: 0 12px 24px rgba(15, 23, 42, 0.14);
-  }
+  padding: 18px;
 }
 
 .individual-product-card {
