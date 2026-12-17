@@ -91,16 +91,26 @@ Authorized users can add categories and types, search the inventory, filter prod
 
 ### Product Management
 
-The product module supports:
+Products are displayed as individual inventory-batch cards, not grouped or
+combined product rows. Each bale/product entry is a separate batch, so matching
+product names from different Bale IDs or suppliers retain independent stock,
+sold quantity, remaining quantity, and acquisition cost. Cards show the product
+name and code, category and category type, Bale ID, supplier, available stock,
+and selling price. Acquisition cost is returned only for Admin sessions and is
+shown only to Admin users. Legacy stock without a bale link is shown separately
+as unassigned stock and cannot have its batch sold quantity edited.
 
-- Product codes and names.
-- Categories and category types.
-- Original stock and remaining stock.
-- Sold quantities.
-- Product prices.
-- In-stock and out-of-stock status.
-- Product search and filtering.
-- Add, view, edit, and delete actions.
+Users can search by product name or product code, and filter by main category,
+category type, Bale ID, supplier, and stock status. Editing sold quantity
+updates only the selected bale batch; bale and supplier links are maintained
+through Bale Management and cannot be changed on a product card.
+
+The database keeps product identity in `products` and uses each
+`bale_items` row (product + bale) as its inventory batch. Supplier identity is
+derived from the related bale. Batch receipts and sales/returns are recorded in
+`stock_movements` with that bale ID, allowing the system to track received,
+sold, and remaining stock independently without duplicating general product
+records.
 
 ### Bale Management
 

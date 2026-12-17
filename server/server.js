@@ -73,10 +73,42 @@ app.get("/api/products", (req, res) => {
 
 app.put("/api/products", (req, res) => {
   try {
-    if (!Array.isArray(req.body)) {
-      return res.status(400).json({ ok: false, error: "Expected an array" });
+    if (Array.isArray(req.body)) {
+      fs.writeFileSync(PRODUCTS_FILE, JSON.stringify(req.body, null, 2));
+      return res.json({ ok: true });
     }
-    fs.writeFileSync(PRODUCTS_FILE, JSON.stringify(req.body, null, 2));
+
+    const { productId, price, sold } = req.body || {};
+    if (
+      !Number.isInteger(Number(productId)) ||
+      Number(productId) < 1 ||
+      !Number.isFinite(Number(price)) ||
+      Number(price) < 0 ||
+      (sold !== undefined &&
+        (!Number.isInteger(Number(sold)) || Number(sold) < 0))
+    ) {
+      return res.status(400).json({ ok: false, error: "Invalid product update" });
+    }
+
+    const products = JSON.parse(fs.readFileSync(PRODUCTS_FILE, "utf8"));
+    const productIndex = products.findIndex(
+      (product) => String(product.id) === String(productId)
+    );
+    if (productIndex === -1) {
+      return res.status(404).json({ ok: false, error: "Product not found" });
+    }
+    if (sold !== undefined && Number(sold) > Number(products[productIndex].stocks)) {
+      return res.status(409).json({
+        ok: false,
+        error: "Quantity sold cannot exceed original stock",
+      });
+    }
+    products[productIndex] = {
+      ...products[productIndex],
+      price: Number(price),
+      ...(sold !== undefined ? { sold: Number(sold) } : {}),
+    };
+    fs.writeFileSync(PRODUCTS_FILE, JSON.stringify(products, null, 2));
     res.json({ ok: true });
   } catch (error) {
     console.error(error);

@@ -4,8 +4,8 @@ export function getProducts() {
   return apiGetArray("products");
 }
 
-export function saveProducts(records) {
-  return apiRequest("products", { method: "PUT", body: records });
+export function saveProducts(batch) {
+  return apiRequest("products", { method: "PUT", body: batch });
 }
 
 export function getCategories() {

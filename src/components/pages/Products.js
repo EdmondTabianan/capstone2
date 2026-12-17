@@ -1,13 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Package,
-  Shirt,
-  Layers,
   Boxes,
   ShoppingCart,
   Warehouse,
   Pencil,
-  Trash2,
   Eye,
   X,
 } from "lucide-react";
@@ -28,25 +25,25 @@ function Products() {
   const [products, setProducts] = useState([]);
   const [loaded, setLoaded] = useState(false);
   const [loadError, setLoadError] = useState("");
-  const [saveError, setSaveError] = useState("");
   const [categories, setCategories] = useState([]);
   const [categoryLoadError, setCategoryLoadError] = useState("");
 
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("ALL PRODUCT");
+  const [categoryType, setCategoryType] = useState("ALL");
+  const [baleFilter, setBaleFilter] = useState("ALL");
+  const [supplierFilter, setSupplierFilter] = useState("ALL");
   const [status, setStatus] = useState("ALL");
   const [activeModal, setActiveModal] = useState(null);
   const [selectedProduct, setSelectedProduct] = useState(null);
   const [editPrice, setEditPrice] = useState("");
   const [editSold, setEditSold] = useState("");
-  const [editBaleId, setEditBaleId] = useState("");
-  const [editSupplier, setEditSupplier] = useState("");
   const [editError, setEditError] = useState("");
+  const [savingEdit, setSavingEdit] = useState(false);
   const [showAddCategoryModal, setShowAddCategoryModal] = useState(false);
   const [newCategoryName, setNewCategoryName] = useState("");
   const [categorySaveError, setCategorySaveError] = useState("");
   const [savingCategory, setSavingCategory] = useState(false);
-  const skipInitialSave = useRef(true);
 
   useEffect(() => {
     getProducts()
@@ -54,8 +51,17 @@ function Products() {
         setProducts(
           data.map((product) => ({
             ...product,
+            inventoryBatchId: Object.prototype.hasOwnProperty.call(
+              product,
+              "inventoryBatchId"
+            )
+              ? product.inventoryBatchId
+              : product.id,
             baleId: product.baleId || "",
             supplier: product.supplier || "",
+            remaining: Number(
+              product.remaining ?? (product.stocks - product.sold)
+            ),
           }))
         );
         setLoadError("");
@@ -88,29 +94,13 @@ function Products() {
       });
   }, []);
 
-  useEffect(() => {
-    if (!loaded) return;
-    if (skipInitialSave.current) {
-      skipInitialSave.current = false;
-      return;
-    }
-
-    setSaveError("");
-    saveProducts(products)
-      .catch((error) => {
-        console.error("Unable to save products:", error);
-        setSaveError("Unable to save products to the server. Please try again.");
-      });
-  }, [products, loaded]);
-
   const closeModal = useCallback(() => {
     setActiveModal(null);
     setSelectedProduct(null);
     setEditPrice("");
     setEditSold("");
-    setEditBaleId("");
-    setEditSupplier("");
     setEditError("");
+    setSavingEdit(false);
   }, []);
 
   useEffect(() => {
@@ -159,42 +149,56 @@ function Products() {
     );
   }, [categories, products]);
 
-  // FILTER PRODUCTS
+  const categoryTypeOptions = useMemo(
+    () => [...new Set(products.map((product) => product.categoryType).filter(Boolean))]
+      .sort((first, second) => first.localeCompare(second)),
+    [products]
+  );
+  const baleOptions = useMemo(
+    () => [...new Set(products.map((product) => product.baleId).filter(Boolean))]
+      .sort((first, second) => first.localeCompare(second)),
+    [products]
+  );
+  const supplierOptions = useMemo(
+    () => [...new Set(products.map((product) => product.supplier).filter(Boolean))]
+      .sort((first, second) => first.localeCompare(second)),
+    [products]
+  );
+
   const filteredProducts = products.filter((product) => {
-    const remaining = product.stocks - product.sold;
+    const remaining = Number(product.remaining ?? (product.stocks - product.sold));
     const productStatus = remaining === 0 ? "OUT OF STOCK" : "IN-STOCK";
 
-    const matchesSearch = [product.type, product.baleId, product.supplier]
+    const matchesSearch = [product.type, product.productCode]
       .some((value) =>
-        String(value || "").toLowerCase().includes(searchTerm)
+        String(value || "").toLocaleLowerCase().includes(searchTerm)
       );
 
     const matchesCategory =
       category === "ALL PRODUCT" ||
       String(product.category).toLocaleLowerCase() ===
         category.toLocaleLowerCase();
+    const matchesCategoryType =
+      categoryType === "ALL" ||
+      String(product.categoryType || "").toLocaleLowerCase() ===
+        categoryType.toLocaleLowerCase();
+    const matchesBale =
+      baleFilter === "ALL" || String(product.baleId) === baleFilter;
+    const matchesSupplier =
+      supplierFilter === "ALL" || String(product.supplier) === supplierFilter;
 
     const matchesStatus =
       status === "ALL" || productStatus === status;
 
-    return matchesSearch && matchesCategory && matchesStatus;
+    return (
+      matchesSearch &&
+      matchesCategory &&
+      matchesCategoryType &&
+      matchesBale &&
+      matchesSupplier &&
+      matchesStatus
+    );
   });
-
-  // GROUP PRODUCTS BY CATEGORY
-  const groupedProducts = filteredProducts.reduce((groups, product) => {
-    if (!groups[product.category]) {
-      groups[product.category] = [];
-    }
-
-    groups[product.category].push(product);
-
-    return groups;
-  }, {});
-
-  const handleDelete = (product) => {
-    setSelectedProduct(product);
-    setActiveModal("delete");
-  };
 
   const handleView = (product) => {
     setSelectedProduct(product);
@@ -205,13 +209,11 @@ function Products() {
     setSelectedProduct(product);
     setEditPrice(String(product.price));
     setEditSold(String(product.sold ?? 0));
-    setEditBaleId(product.baleId || "");
-    setEditSupplier(product.supplier || "");
     setEditError("");
     setActiveModal("edit");
   };
 
-  const handleSaveEdit = (event) => {
+  const handleSaveEdit = async (event) => {
     event.preventDefault();
     if (!selectedProduct) return;
 
@@ -228,40 +230,50 @@ function Products() {
       return;
     }
 
-    const trimmedSold = editSold.trim();
-    const parsedSold = Number(trimmedSold);
-    if (
-      !trimmedSold ||
-      !Number.isInteger(parsedSold) ||
-      parsedSold < 0 ||
-      parsedSold > Number(selectedProduct.stocks)
-    ) {
-      setEditError("Quantity sold must be a whole number between 0 and total stocks.");
-      return;
+    const parsedSold = Number(editSold);
+    if (selectedProduct.inventoryBatchId !== null) {
+      if (
+        !editSold.trim() ||
+        !Number.isInteger(parsedSold) ||
+        parsedSold < 0 ||
+        parsedSold > Number(selectedProduct.stocks)
+      ) {
+        setEditError("Quantity sold must be a whole number between 0 and received stock.");
+        return;
+      }
     }
 
-    setProducts((prev) =>
-      prev.map((item) =>
-        item.id === selectedProduct.id
-          ? {
-              ...item,
-              price: parsedPrice,
-              sold: parsedSold,
-              baleId: editBaleId.trim(),
-              supplier: editSupplier.trim(),
-            }
-          : item
-      )
-    );
-    closeModal();
-  };
-
-  const handleConfirmDelete = () => {
-    if (!selectedProduct) return;
-    setProducts((prev) =>
-      prev.filter((product) => product.id !== selectedProduct.id)
-    );
-    closeModal();
+    setSavingEdit(true);
+    setEditError("");
+    try {
+      await saveProducts({
+        productId: selectedProduct.productId ?? selectedProduct.id,
+        inventoryBatchId: selectedProduct.inventoryBatchId,
+        price: parsedPrice,
+        ...(selectedProduct.inventoryBatchId !== null
+          ? { sold: parsedSold }
+          : {}),
+      });
+      setProducts((previous) =>
+        previous.map((product) =>
+          String(product.productId ?? product.id) ===
+          String(selectedProduct.productId ?? selectedProduct.id)
+            ? {
+                ...product,
+                price: parsedPrice,
+                ...(product.inventoryBatchId === selectedProduct.inventoryBatchId
+                  ? { sold: parsedSold, remaining: product.stocks - parsedSold }
+                  : {}),
+              }
+            : product
+        )
+      );
+      closeModal();
+    } catch (error) {
+      console.error("Unable to save product batch:", error);
+      setEditError(error.message || "Unable to save changes. Please try again.");
+      setSavingEdit(false);
+    }
   };
 
   const handleOpenAddCategory = () => {
@@ -338,43 +350,20 @@ function Products() {
             {loadError}
           </p>
         )}
-        {saveError && (
-          <p className="products-api-message error" role="alert">
-            {saveError}
-          </p>
-        )}
         {categoryLoadError && (
           <p className="products-api-message error" role="alert">
             {categoryLoadError}
           </p>
         )}
 
-        {/* CATEGORY TITLE AND ACTIONS */}
         <div className="products-top">
-
           <div>
             <h2>
-              Category Type Name:{" "}
-              <span>{category}</span>
+              Inventory batches
             </h2>
-
-            <p>{filteredProducts.length} products displayed</p>
+            <p>{filteredProducts.length} inventory batches displayed</p>
           </div>
-
           <div className="category-actions">
-
-            <select
-              value={category}
-              onChange={(e) => setCategory(e.target.value)}
-            >
-              <option value="ALL PRODUCT">ALL PRODUCT</option>
-              {categoryOptions.map((categoryName) => (
-                <option key={categoryName} value={categoryName}>
-                  {categoryName}
-                </option>
-              ))}
-            </select>
-
             {isAdmin && (
               <button
                 className="add-category"
@@ -384,21 +373,67 @@ function Products() {
                 + Add Category Type
               </button>
             )}
-
           </div>
         </div>
 
-        {/* SEARCH AND STATUS FILTER */}
         <div className="products-filters">
-
           <input
             type="text"
-            placeholder="Search products..."
+            aria-label="Search by product name or code"
+            placeholder="Search product name or code..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
-
           <select
+            aria-label="Filter by main category"
+            value={category}
+            onChange={(event) => setCategory(event.target.value)}
+          >
+            <option value="ALL PRODUCT">All categories</option>
+            {categoryOptions.map((categoryName) => (
+              <option key={categoryName} value={categoryName}>
+                {categoryName}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label="Filter by category type"
+            value={categoryType}
+            onChange={(event) => setCategoryType(event.target.value)}
+          >
+            <option value="ALL">All category types</option>
+            {categoryTypeOptions.map((typeName) => (
+              <option key={typeName} value={typeName}>
+                {typeName}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label="Filter by bale"
+            value={baleFilter}
+            onChange={(event) => setBaleFilter(event.target.value)}
+          >
+            <option value="ALL">All bales</option>
+            {baleOptions.map((baleId) => (
+              <option key={baleId} value={baleId}>
+                {baleId}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label="Filter by supplier"
+            value={supplierFilter}
+            onChange={(event) => setSupplierFilter(event.target.value)}
+          >
+            <option value="ALL">All suppliers</option>
+            {supplierOptions.map((supplierName) => (
+              <option key={supplierName} value={supplierName}>
+                {supplierName}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label="Filter by stock status"
             value={status}
             onChange={(e) => setStatus(e.target.value)}
           >
@@ -406,192 +441,92 @@ function Products() {
             <option value="IN-STOCK">In-Stock</option>
             <option value="OUT OF STOCK">Out of Stock</option>
           </select>
-
         </div>
 
-        {/* CATEGORY CARD GRID */}
-        <div className="category-card-grid">
-
-          {Object.keys(groupedProducts).length > 0 ? (
-
-            Object.entries(groupedProducts).map(
-              ([categoryName, categoryProducts]) => (
-
-                <div
-                  className="category-product-card"
-                  key={categoryName}
-                >
-                  <div className="category-card-header">
-                    <div className="category-title">
-                      <div
-                        className={`category-icon ${categoryName.toLowerCase()}`}
-                      >
-                        {categoryName === "TOPS" ? (
-                          <Shirt size={22} />
-                        ) : (
-                          <Layers size={22} />
-                        )}
-                      </div>
-                      <div>
-                        <h3>{categoryName}</h3>
-                        <p>{categoryProducts.length} product records</p>
-                      </div>
-                    </div>
-                    <ul
-                      className="category-type-chips"
-                      aria-label={`${categoryName} product types`}
-                    >
-                      {[...new Set(categoryProducts.map((item) => item.type))].map(
-                        (typeName) => (
-                          <li key={typeName}>{typeName}</li>
-                        )
-                      )}
-                    </ul>
+        <div className="product-card-grid">
+          {filteredProducts.length > 0 ? filteredProducts.map((product) => {
+            const remaining = Number(
+              product.remaining ?? product.stocks - product.sold
+            );
+            const isOutOfStock = remaining === 0;
+            return (
+              <article className="individual-product-card" key={product.id}>
+                <div className="individual-product-header">
+                  <div className="product-name-icon">
+                    <Package size={18} />
+                    <h3>{product.type}</h3>
                   </div>
-
-                  <div
-                    className="category-product-list"
-                    id={`category-${categoryName.toLowerCase()}`}
+                  <span
+                    className={`status-badge ${isOutOfStock ? "out-stock" : "in-stock"}`}
                   >
-                      {categoryProducts.map((product) => {
-
-                      const remaining =
-                        product.stocks - product.sold;
-
-                      const isOutOfStock = remaining === 0;
-
-                      return (
-
-                        <div
-                          className="individual-product-card"
-                          key={product.id}
-                        >
-
-                          {/* PRODUCT NAME AND STATUS */}
-                          <div className="individual-product-header">
-
-                            <div className="product-name-icon">
-                              <Package size={18} />
-                              <h4>{product.type}</h4>
-                            </div>
-
-                            <span
-                              className={`status-badge ${
-                                isOutOfStock
-                                  ? "out-stock"
-                                  : "in-stock"
-                              }`}
-                            >
-                              {isOutOfStock
-                                ? "OUT OF STOCK"
-                                : "IN-STOCK"}
-                            </span>
-
-                          </div>
-
-                          {/* PRODUCT PRICE */}
-                          <div className="product-price">
-                            ₱{product.price.toLocaleString("en-PH")}
-                          </div>
-
-                          <div className="individual-product-meta">
-                            <div>
-                              <span>Bale ID</span>
-                              <strong>{product.baleId || "Not recorded"}</strong>
-                            </div>
-                            <div>
-                              <span>Supplier</span>
-                              <strong>{product.supplier || "Not recorded"}</strong>
-                            </div>
-                          </div>
-
-                          {/* STOCK INFORMATION */}
-                          <div className="product-stock-grid">
-
-                            <div>
-                              <span>
-                                <Boxes size={14} />
-                                Stocks
-                              </span>
-
-                              <strong>{product.stocks}</strong>
-                            </div>
-
-                            <div>
-                              <span>
-                                <ShoppingCart size={14} />
-                                Sold
-                              </span>
-
-                              <strong>{product.sold}</strong>
-                            </div>
-
-                            <div>
-                              <span>
-                                <Warehouse size={14} />
-                                Remaining
-                              </span>
-
-                              <strong
-                                className={
-                                  isOutOfStock ? "zero-stock" : ""
-                                }
-                              >
-                                {remaining}
-                              </strong>
-                            </div>
-
-                          </div>
-
-                          {/* PRODUCT ACTIONS */}
-                          <div className="product-actions">
-
-                            <button
-                              className="edit-btn"
-                              onClick={() => handleEdit(product)}
-                            >
-                              <Pencil size={14} />
-                              Edit
-                            </button>
-
-                            {isAdmin && (
-                              <button
-                                className="delete-btn"
-                                onClick={() => handleDelete(product)}
-                              >
-                                <Trash2 size={14} />
-                                Delete
-                              </button>
-                            )}
-
-                            <button
-                              className="view-btn"
-                              onClick={() => handleView(product)}
-                            >
-                              <Eye size={14} />
-                              View
-                            </button>
-
-                          </div>
-
-                        </div>
-
-                      );
-                        })}
+                    {isOutOfStock ? "OUT OF STOCK" : "IN-STOCK"}
+                  </span>
+                </div>
+                <p className="product-code">
+                  Code: {product.productCode || "Not recorded"}
+                </p>
+                <p className="product-category">
+                  {product.category || "UNCATEGORIZED"}
+                  {product.categoryType ? ` · ${product.categoryType}` : ""}
+                </p>
+                <div className="product-price">
+                  ₱{Number(product.price || 0).toLocaleString("en-PH")}
+                </div>
+                {isAdmin && product.acquisitionCost !== undefined && (
+                  <p className="product-cost">
+                    Acquisition cost: ₱
+                    {Number(product.acquisitionCost).toLocaleString("en-PH")}
+                  </p>
+                )}
+                <div className="individual-product-meta">
+                  <div>
+                    <span>Bale ID</span>
+                    <strong>{product.baleId || "Not recorded"}</strong>
+                  </div>
+                  <div>
+                    <span>Supplier</span>
+                    <strong>{product.supplier || "Not recorded"}</strong>
                   </div>
                 </div>
-
-              )
-            )
-
-          ) : (
-
-            <div className="no-products">
-              No products found.
-            </div>
-
+                <div className="product-stock-grid">
+                  <div>
+                    <span><Boxes size={14} /> Original stock</span>
+                    <strong>{product.stocks}</strong>
+                  </div>
+                  <div>
+                    <span><ShoppingCart size={14} /> Sold</span>
+                    <strong>{product.sold}</strong>
+                  </div>
+                  <div>
+                    <span><Warehouse size={14} /> Remaining</span>
+                    <strong className={isOutOfStock ? "zero-stock" : ""}>
+                      {remaining}
+                    </strong>
+                  </div>
+                </div>
+                <div className="product-actions">
+                  <button
+                    type="button"
+                    className="edit-btn"
+                    onClick={() => handleEdit(product)}
+                  >
+                    <Pencil size={14} />
+                    Edit
+                  </button>
+                  <button
+                    type="button"
+                    className="view-btn"
+                    onClick={() => handleView(product)}
+                  >
+                    <Eye size={14} />
+                    View
+                  </button>
+                </div>
+              </article>
+            );
+          }) : (
+            <div className="no-products">No products found.</div>
           )}
-
         </div>
 
       </div>
@@ -679,8 +614,7 @@ function Products() {
               <div>
                 <h2 id="product-modal-title">
                   {activeModal === "view" && "Product Details"}
-                  {activeModal === "edit" && "Edit Product"}
-                  {activeModal === "delete" && "Delete Product"}
+                  {activeModal === "edit" && "Edit Inventory Batch"}
                 </h2>
                 <p>{selectedProduct.type}</p>
               </div>
@@ -697,8 +631,16 @@ function Products() {
             {activeModal === "view" && (
               <div className="product-details">
                 <div>
+                  <span>Product Code</span>
+                  <strong>{selectedProduct.productCode || "Not recorded"}</strong>
+                </div>
+                <div>
                   <span>Category</span>
                   <strong>{selectedProduct.category}</strong>
+                </div>
+                <div>
+                  <span>Category Type</span>
+                  <strong>{selectedProduct.categoryType || "Not recorded"}</strong>
                 </div>
                 <div>
                   <span>Bale ID</span>
@@ -711,11 +653,19 @@ function Products() {
                 <div>
                   <span>Price</span>
                   <strong>
-                    ₱{selectedProduct.price.toLocaleString("en-PH")}
+                    ₱{Number(selectedProduct.price || 0).toLocaleString("en-PH")}
                   </strong>
                 </div>
+                {isAdmin && selectedProduct.acquisitionCost !== undefined && (
+                  <div>
+                    <span>Acquisition Cost</span>
+                    <strong>
+                      ₱{Number(selectedProduct.acquisitionCost).toLocaleString("en-PH")}
+                    </strong>
+                  </div>
+                )}
                 <div>
-                  <span>Stocks</span>
+                  <span>Original Stock</span>
                   <strong>{selectedProduct.stocks}</strong>
                 </div>
                 <div>
@@ -725,13 +675,15 @@ function Products() {
                 <div>
                   <span>Remaining Stocks</span>
                   <strong>
-                    {selectedProduct.stocks - selectedProduct.sold}
+                    {selectedProduct.remaining ??
+                      selectedProduct.stocks - selectedProduct.sold}
                   </strong>
                 </div>
                 <div>
                   <span>Status</span>
                   <strong>
-                    {selectedProduct.stocks - selectedProduct.sold === 0
+                    {(selectedProduct.remaining ??
+                      selectedProduct.stocks - selectedProduct.sold) === 0
                       ? "OUT OF STOCK"
                       : "IN-STOCK"}
                   </strong>
@@ -761,80 +713,48 @@ function Products() {
                     autoFocus
                   />
                 </label>
-                <label className="product-modal-field" htmlFor="product-sold">
-                  Quantity Sold
-                  <input
-                    id="product-sold"
-                    type="number"
-                    min="0"
-                    max={selectedProduct.stocks}
-                    step="1"
-                    value={editSold}
-                    onChange={(event) => {
-                      setEditSold(event.target.value);
-                      setEditError("");
-                    }}
-                    required
-                  />
-                </label>
-                <label className="product-modal-field" htmlFor="product-bale-id">
-                  Bale ID
-                  <input
-                    id="product-bale-id"
-                    type="text"
-                    value={editBaleId}
-                    onChange={(event) => setEditBaleId(event.target.value)}
-                  />
-                </label>
-                <label className="product-modal-field" htmlFor="product-supplier">
-                  Supplier
-                  <input
-                    id="product-supplier"
-                    type="text"
-                    value={editSupplier}
-                    onChange={(event) => setEditSupplier(event.target.value)}
-                  />
-                </label>
+                {selectedProduct.inventoryBatchId !== null ? (
+                  <label className="product-modal-field" htmlFor="product-sold">
+                    Quantity Sold from This Batch
+                    <input
+                      id="product-sold"
+                      type="number"
+                      min="0"
+                      max={selectedProduct.stocks}
+                      step="1"
+                      value={editSold}
+                      onChange={(event) => {
+                        setEditSold(event.target.value);
+                        setEditError("");
+                      }}
+                      required
+                    />
+                  </label>
+                ) : (
+                  <p className="product-modal-note">
+                    This legacy stock has no bale link. Its sold quantity cannot be
+                    changed until it is assigned to a bale.
+                  </p>
+                )}
                 {editError && <p className="product-modal-error">{editError}</p>}
                 <div className="product-modal-actions">
                   <button
                     type="button"
                     className="product-modal-secondary"
                     onClick={closeModal}
+                    disabled={savingEdit}
                   >
                     Cancel
                   </button>
-                  <button type="submit" className="product-modal-primary">
-                    Save Changes
+                  <button
+                    type="submit"
+                    className="product-modal-primary"
+                    disabled={savingEdit}
+                  >
+                    {savingEdit ? "Saving..." : "Save Changes"}
                   </button>
                 </div>
               </form>
-            )}
-
-            {activeModal === "delete" && (
-              <div>
-                <p className="product-delete-message">
-                  Are you sure you want to delete{" "}
-                  <strong>{selectedProduct.type}</strong>? This action cannot
-                  be undone.
-                </p>
-                <div className="product-modal-actions">
-                  <button
-                    type="button"
-                    className="product-modal-secondary"
-                    onClick={closeModal}
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="button"
-                    className="product-modal-danger"
-                    onClick={handleConfirmDelete}
-                  >
-                    Delete Product
-                  </button>
-                </div>
-              </div>
             )}
           </div>
         </div>

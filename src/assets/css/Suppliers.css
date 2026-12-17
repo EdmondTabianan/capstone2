@@ -385,6 +385,8 @@ body.supplier-scroll-lock {
 /* ---------- 8. Table ---------- */
 
 .supplier-table-container {
+  width: 100%;
+  max-width: 100%;
   min-width: 0;
   overflow-x: auto;
   border: 1px solid var(--sp-border-soft);
@@ -395,6 +397,7 @@ body.supplier-scroll-lock {
 
 .supplier-table {
   width: 100%;
+  min-width: 980px;
   border-collapse: collapse;
   text-align: left;
 }
@@ -1053,6 +1056,7 @@ body.supplier-scroll-lock {
   .supplier-table,
   .supplier-table tbody {
     display: block;
+    min-width: 0;
   }
 
   .supplier-table thead {

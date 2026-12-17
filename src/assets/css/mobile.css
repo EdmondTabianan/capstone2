@@ -271,7 +271,7 @@
 }
 /* Products */
 @media (max-width: 768px) {
-  .category-card-grid {
+  .product-card-grid {
     grid-template-columns: minmax(0, 1fr);
   }
 
@@ -286,21 +286,12 @@
   }
 
   .products-filters {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .products-filters input {
-    width: auto;
-  }
-
-  .category-product-list {
     grid-template-columns: minmax(0, 1fr);
-    padding: 12px;
   }
 
-  .category-card-header {
-    padding: 15px 12px;
+  .products-filters input,
+  .products-filters select {
+    width: 100%;
   }
 
   .product-modal {
