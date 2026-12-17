@@ -125,7 +125,11 @@ Bales represent bulk shipments or supplies received by the boutique. Authorized 
 - Track pending, available, nearly sold, and sold-out bale status.
 - Generate barcode or QR labels for supported items.
 
-When a bale is received, the received quantity is updated in the record and the product catalog can be refreshed.
+Ordering a bale sends it to the PHP backend and waits for the save response
+before the row and its barcode/QR label are shown as successful. The pending
+order is stored in MySQL with its supplier and product lines, so it remains
+available after refreshing. Receiving a saved order updates the received
+quantity and product stock through the backend.
 
 ### Supplier Management
 

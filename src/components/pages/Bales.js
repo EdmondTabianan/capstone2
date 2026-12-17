@@ -62,6 +62,9 @@ const DESC_FIRST_KEYS = new Set(["stock", "cost", "profit", "date"]);
 const text = (value) =>
   value === null || value === undefined ? "" : String(value);
 
+const getProductIdentity = (product) =>
+  String(product?.productId ?? product?.id ?? "");
+
 const toNumber = (value) => {
   const number = Number(value);
   return Number.isFinite(number) ? number : 0;
@@ -141,7 +144,7 @@ const calculateOrderProfit = (baleId, items, products) => {
       (entry) => String(entry.id) === `${baleId}-${item.lineId}`
     );
     const catalogProduct = products.find(
-      (entry) => String(entry.id) === String(item.productId)
+      (entry) => getProductIdentity(entry) === String(item.productId)
     );
     const product = inventoryProduct || catalogProduct;
     if (!product || !Number.isFinite(Number(product.price))) return "";
@@ -461,6 +464,7 @@ function Bales() {
   const [receiveSaving, setReceiveSaving] = useState(false);
   const [orderForm, setOrderForm] = useState(createEmptyOrder);
   const [orderError, setOrderError] = useState("");
+  const [savingOrder, setSavingOrder] = useState(false);
   const [labelBale, setLabelBale] = useState(null);
   const [labelBarcode, setLabelBarcode] = useState("");
   const [labelQr, setLabelQr] = useState("");
@@ -473,6 +477,7 @@ function Bales() {
   const qrScanHandlerRef = useRef(null);
   const qrDecodeHandledRef = useRef(false);
   const skipInitialBaleSaveRef = useRef(true);
+  const skipNextBaleSaveRef = useRef(false);
 
   const isMobileDevice =
     typeof navigator !== "undefined" &&
@@ -493,6 +498,16 @@ function Bales() {
         : calculateManualBaleProfit(newBale),
     [receivingOrderId, receiveItems, catalogProducts, newBale]
   );
+  const orderProducts = useMemo(() => {
+    const productsById = new Map();
+    catalogProducts.forEach((product) => {
+      const productId = getProductIdentity(product);
+      if (productId && !productsById.has(productId)) {
+        productsById.set(productId, { ...product, productId });
+      }
+    });
+    return [...productsById.values()];
+  }, [catalogProducts]);
 
   // ----- Loading -----
 
@@ -542,6 +557,10 @@ function Bales() {
     if (!loaded) return;
     if (skipInitialBaleSaveRef.current) {
       skipInitialBaleSaveRef.current = false;
+      return;
+    }
+    if (skipNextBaleSaveRef.current) {
+      skipNextBaleSaveRef.current = false;
       return;
     }
 
@@ -1153,10 +1172,12 @@ function Bales() {
     rememberTrigger(event);
     setOrderForm(createEmptyOrder());
     setOrderError("");
+    setSavingOrder(false);
     setShowOrderModal(true);
   };
 
   const handleCloseOrder = () => {
+    if (savingOrder) return;
     setShowOrderModal(false);
     setOrderForm(createEmptyOrder());
     setOrderError("");
@@ -1175,7 +1196,7 @@ function Bales() {
   };
 
   const handleAddOrderItem = () => {
-    const product = catalogProducts[0];
+    const product = orderProducts[0];
     if (!product) {
       setOrderError("No products are available to add to this order.");
       return;
@@ -1187,7 +1208,7 @@ function Bales() {
         ...previous.items,
         {
           key: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-          productId: String(product.id),
+          productId: product.productId,
           quantity: "1",
           price: String(product.price),
         },
@@ -1203,8 +1224,8 @@ function Bales() {
         if (itemIndex !== index) return item;
 
         if (field === "productId") {
-          const product = catalogProducts.find(
-            (entry) => String(entry.id) === value
+          const product = orderProducts.find(
+            (entry) => getProductIdentity(entry) === value
           );
           return {
             ...item,
@@ -1226,8 +1247,9 @@ function Bales() {
     }));
   };
 
-  const handleSaveOrder = (event) => {
+  const handleSaveOrder = async (event) => {
     event.preventDefault();
+    if (savingOrder) return;
 
     const supplier = orderForm.supplier.trim();
     if (!supplier) {
@@ -1243,8 +1265,8 @@ function Bales() {
     const items = [];
     for (let index = 0; index < orderForm.items.length; index += 1) {
       const line = orderForm.items[index];
-      const product = catalogProducts.find(
-        (entry) => String(entry.id) === String(line.productId)
+      const product = orderProducts.find(
+        (entry) => getProductIdentity(entry) === String(line.productId)
       );
       const quantity = Number(line.quantity);
       const price = Number(line.price);
@@ -1263,7 +1285,7 @@ function Bales() {
 
       items.push({
         lineId: `ITEM-${index + 1}-${Date.now().toString(36)}`,
-        productId: product.id,
+        productId: product.productId ?? product.id,
         type: product.type,
         category: product.category,
         orderedQuantity: quantity,
@@ -1300,11 +1322,28 @@ function Bales() {
       items,
     };
 
-    setBales((previous) => [...previous, order]);
-    setShowOrderModal(false);
-    setOrderForm(createEmptyOrder());
+    setSavingOrder(true);
     setOrderError("");
-    setLabelBale(order);
+    setSaveError("");
+    setSaveState("saving");
+    try {
+      await saveBale(order);
+      skipNextBaleSaveRef.current = true;
+      setBales((previous) => [...previous, order]);
+      setSaveState("saved");
+      setShowOrderModal(false);
+      setOrderForm(createEmptyOrder());
+      setLabelBale(order);
+    } catch (error) {
+      console.error("Unable to save bale order:", error);
+      setSaveState("error");
+      setSaveError(error?.message || "");
+      setOrderError(
+        `Unable to save this bale order: ${error?.message || "Please try again."}`
+      );
+    } finally {
+      setSavingOrder(false);
+    }
   };
 
   // ----- Row actions -----
@@ -2197,6 +2236,7 @@ function Bales() {
                     value={String(orderForm.supplierId || "")}
                     onChange={handleOrderSupplierChange}
                     disabled={
+                      savingOrder ||
                       suppliersLoading ||
                       Boolean(supplierLoadError) ||
                       suppliers.length === 0
@@ -2255,6 +2295,7 @@ function Bales() {
                   type="button"
                   className="bl-btn bl-btn-secondary bl-btn-small"
                   onClick={handleAddOrderItem}
+                  disabled={savingOrder}
                 >
                   <Plus size={16} aria-hidden="true" />
                   Add product
@@ -2278,9 +2319,13 @@ function Bales() {
                         onChange={(event) =>
                           handleOrderItemChange(index, "productId", event.target.value)
                         }
+                        disabled={savingOrder}
                       >
-                        {catalogProducts.map((product) => (
-                          <option key={product.id} value={String(product.id)}>
+                        {orderProducts.map((product) => (
+                          <option
+                            key={getProductIdentity(product)}
+                            value={getProductIdentity(product)}
+                          >
                             {product.type} — {product.category} — ₱
                             {Number(product.price).toLocaleString("en-PH")}
                           </option>
@@ -2297,6 +2342,7 @@ function Bales() {
                         step="1"
                         inputMode="numeric"
                         value={item.quantity}
+                        disabled={savingOrder}
                         onChange={(event) =>
                           handleOrderItemChange(index, "quantity", event.target.value)
                         }
@@ -2313,6 +2359,7 @@ function Bales() {
                         step="0.01"
                         inputMode="decimal"
                         value={item.price}
+                        disabled={savingOrder}
                         onChange={(event) =>
                           handleOrderItemChange(index, "price", event.target.value)
                         }
@@ -2331,6 +2378,7 @@ function Bales() {
                         className="bl-btn bl-btn-danger-soft bl-btn-small"
                         onClick={() => handleRemoveOrderItem(index)}
                         aria-label={`Remove product line ${index + 1}`}
+                        disabled={savingOrder}
                       >
                         <Trash2 size={16} aria-hidden="true" />
                         Remove
@@ -2354,6 +2402,7 @@ function Bales() {
               type="button"
               className="bl-btn bl-btn-secondary"
               onClick={handleCloseOrder}
+              disabled={savingOrder}
             >
               Cancel
             </button>
@@ -2361,8 +2410,9 @@ function Bales() {
               type="submit"
               form="bales-order-form"
               className="bl-btn bl-btn-primary"
+              disabled={savingOrder}
             >
-              Save order &amp; generate codes
+              {savingOrder ? "Saving order..." : "Save order & generate codes"}
             </button>
           </div>
         </BalesDialog>
