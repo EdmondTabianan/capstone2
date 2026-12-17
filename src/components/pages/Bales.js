@@ -1,12 +1,79 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import JsBarcode from "jsbarcode";
 import QRCode from "qrcode";
 import { Html5Qrcode, Html5QrcodeSupportedFormats } from "html5-qrcode";
+import {
+  AlertTriangle,
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
+  Camera,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Eye,
+  Inbox,
+  Package,
+  Pencil,
+  Plus,
+  Printer,
+  Search,
+  Tag,
+  Trash2,
+  X,
+} from "lucide-react";
 import { useOutletContext } from "react-router-dom";
 import "../../assets/css/Bales.css";
+import Loading from "../layout/Loading";
 import { getBales, saveBale, saveBales } from "../../services.js/baleService";
 import { getProducts } from "../../services.js/productService";
 import { getSuppliers } from "../../services.js/supplierService";
+
+const PAGE_SIZE = 10;
+
+const FOCUSABLE_SELECTOR = [
+  "a[href]",
+  "button:not([disabled])",
+  "input:not([disabled])",
+  "select:not([disabled])",
+  "textarea:not([disabled])",
+  '[tabindex]:not([tabindex="-1"])',
+].join(",");
+
+const SORT_OPTIONS = [
+  { value: "date:desc", label: "Newest first" },
+  { value: "date:asc", label: "Oldest first" },
+  { value: "id:asc", label: "Bale ID (A–Z)" },
+  { value: "id:desc", label: "Bale ID (Z–A)" },
+  { value: "supplier:asc", label: "Supplier (A–Z)" },
+  { value: "stock:desc", label: "Stock (most first)" },
+  { value: "stock:asc", label: "Stock (fewest first)" },
+  { value: "cost:desc", label: "Cost (highest first)", adminOnly: true },
+  { value: "cost:asc", label: "Cost (lowest first)", adminOnly: true },
+  { value: "profit:desc", label: "Net profit (highest first)", adminOnly: true },
+  { value: "profit:asc", label: "Net profit (lowest first)", adminOnly: true },
+];
+
+// Numeric and date columns start from the largest / newest value.
+const DESC_FIRST_KEYS = new Set(["stock", "cost", "profit", "date"]);
+
+// ---------- Small helpers ----------
+
+const text = (value) =>
+  value === null || value === undefined ? "" : String(value);
+
+const toNumber = (value) => {
+  const number = Number(value);
+  return Number.isFinite(number) ? number : 0;
+};
+
+const formatPeso = (value) => {
+  const amount = toNumber(value);
+  return `₱${amount.toLocaleString("en-PH", {
+    minimumFractionDigits: Number.isInteger(amount) ? 0 : 2,
+    maximumFractionDigits: 2,
+  })}`;
+};
 
 const getToday = () => {
   const now = new Date();
@@ -25,6 +92,11 @@ const getStatus = (stock) => {
 
 const getBaleStatus = (bale) =>
   bale.received === false ? "ON ORDER" : getStatus(bale.stock);
+
+const statusClass = (status) => status.toLowerCase().replaceAll(" ", "-");
+
+const statusLabel = (status) =>
+  status.charAt(0) + status.slice(1).toLowerCase();
 
 const calculateOrderCost = (items) =>
   Number(
@@ -147,6 +219,69 @@ const normalizeBale = (bale) => ({
   items: Array.isArray(bale.items) ? bale.items : [],
 });
 
+const orderedQuantityOf = (item) =>
+  toNumber(item.orderedQuantity ?? item.quantity ?? 0);
+
+// Pending orders show what was ordered; received bales show what is in stock.
+const getDisplayStock = (bale) =>
+  bale.received === false
+    ? (bale.items || []).reduce((sum, item) => sum + orderedQuantityOf(item), 0)
+    : toNumber(bale.stock);
+
+const getDisplayDate = (bale) =>
+  bale.received === false ? text(bale.orderDate) : text(bale.date);
+
+const summarizeItems = (bale) =>
+  (bale.items || [])
+    .map((item) => {
+      const quantity =
+        bale.received === false
+          ? orderedQuantityOf(item)
+          : toNumber(item.receivedQuantity ?? orderedQuantityOf(item));
+      return `${text(item.type) || "Item"} ×${quantity}`;
+    })
+    .join(", ");
+
+const compareText = (first, second) =>
+  text(first).localeCompare(text(second), undefined, {
+    numeric: true,
+    sensitivity: "base",
+  });
+
+const sortValue = (bale, key) => {
+  switch (key) {
+    case "stock":
+      return getDisplayStock(bale);
+    case "cost":
+      return toNumber(bale.cost);
+    case "profit":
+      return bale.received === false ? Number.NEGATIVE_INFINITY : toNumber(bale.profit);
+    case "date":
+      return getDisplayDate(bale);
+    case "status":
+      return getBaleStatus(bale);
+    case "supplier":
+      return text(bale.supplier);
+    default:
+      return text(bale.id);
+  }
+};
+
+const makeComparator = (key, direction) => (first, second) => {
+  const a = sortValue(first, key);
+  const b = sortValue(second, key);
+  let result =
+    typeof a === "number" && typeof b === "number"
+      ? a === b
+        ? 0
+        : a < b
+          ? -1
+          : 1
+      : compareText(a, b);
+  if (result === 0) result = compareText(first.id, second.id);
+  return direction === "desc" ? -result : result;
+};
+
 const emptyForm = {
   id: "",
   supplier: "",
@@ -163,21 +298,156 @@ const createEmptyOrder = () => ({
   items: [],
 });
 
+// ---------- Dialog shell: focus trap, Escape, focus return ----------
+
+function BalesDialog({
+  role = "dialog",
+  labelId,
+  descId,
+  canDismiss = true,
+  onClose,
+  returnFocusRef,
+  fallbackFocusRef,
+  overlayClassName = "",
+  dialogClassName = "",
+  children,
+}) {
+  const dialogRef = useRef(null);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    // The opener is recorded before the dialog mounts, so read it up front.
+    const trigger = returnFocusRef?.current;
+    const fallback = fallbackFocusRef?.current;
+    document.body.classList.add("bales-scroll-lock");
+    const initialTarget =
+      dialog.querySelector("[data-autofocus]") ||
+      dialog.querySelector(FOCUSABLE_SELECTOR);
+    initialTarget?.focus();
+
+    return () => {
+      document.body.classList.remove("bales-scroll-lock");
+      if (trigger && trigger.isConnected) {
+        trigger.focus();
+      } else {
+        fallback?.focus();
+      }
+    };
+  }, [returnFocusRef, fallbackFocusRef]);
+
+  const handleKeyDown = (event) => {
+    if (event.key === "Escape") {
+      if (canDismiss) {
+        event.stopPropagation();
+        onClose();
+      }
+      return;
+    }
+    if (event.key !== "Tab") return;
+
+    const dialog = dialogRef.current;
+    const focusable = [...dialog.querySelectorAll(FOCUSABLE_SELECTOR)];
+    if (focusable.length === 0) {
+      event.preventDefault();
+      return;
+    }
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    const active = document.activeElement;
+    const inside = dialog.contains(active);
+
+    if (event.shiftKey && (active === first || !inside)) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && (active === last || !inside)) {
+      event.preventDefault();
+      first.focus();
+    }
+  };
+
+  return (
+    <div
+      className={`bl-modal-overlay ${overlayClassName}`.trim()}
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget && canDismiss) onClose();
+      }}
+      onKeyDown={handleKeyDown}
+    >
+      <div
+        ref={dialogRef}
+        className={`bl-modal ${dialogClassName}`.trim()}
+        role={role}
+        aria-modal="true"
+        aria-labelledby={labelId}
+        aria-describedby={descId}
+      >
+        {children}
+      </div>
+    </div>
+  );
+}
+
+function DialogHeader({ titleId, descId, title, description, onClose }) {
+  return (
+    <div className="bl-modal-header">
+      <div>
+        <h2 id={titleId}>{title}</h2>
+        {description && <p id={descId}>{description}</p>}
+      </div>
+      <button
+        type="button"
+        className="bl-modal-close"
+        aria-label="Close dialog"
+        onClick={onClose}
+      >
+        <X size={20} aria-hidden="true" />
+      </button>
+    </div>
+  );
+}
+
+function StatusPill({ status }) {
+  return (
+    <span className={`bl-status ${statusClass(status)}`}>
+      {statusLabel(status)}
+    </span>
+  );
+}
+
+// ---------- Page ----------
+
 function Bales() {
   const { user } = useOutletContext() || {};
   const isAdmin = user?.role === "Admin";
+
   const [bales, setBales] = useState([]);
   const [loaded, setLoaded] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
   const [catalogProducts, setCatalogProducts] = useState([]);
   const [suppliers, setSuppliers] = useState([]);
   const [suppliersLoading, setSuppliersLoading] = useState(true);
   const [supplierLoadError, setSupplierLoadError] = useState("");
 
+  const [saveState, setSaveState] = useState("idle"); // idle | saving | saved | error
+  const [saveError, setSaveError] = useState("");
+  const saveTicketRef = useRef(0);
+  const [notice, setNotice] = useState(null); // { type: "success" | "error", text }
+
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [supplierFilter, setSupplierFilter] = useState("ALL");
+  const [sort, setSort] = useState("date:desc");
+  const [page, setPage] = useState(1);
+
   const [showAddModal, setShowAddModal] = useState(false);
   const [showOrderModal, setShowOrderModal] = useState(false);
+  const [viewBale, setViewBale] = useState(null);
+  const [stockBale, setStockBale] = useState(null);
+  const [stockValue, setStockValue] = useState("");
+  const [stockError, setStockError] = useState("");
+  const [deleteBale, setDeleteBale] = useState(null);
+
   const [scanInput, setScanInput] = useState("");
   const [scanMessage, setScanMessage] = useState("");
   const [cameraRequested, setCameraRequested] = useState(false);
@@ -187,6 +457,8 @@ function Bales() {
   const [receivingOrderId, setReceivingOrderId] = useState(null);
   const [receiveItems, setReceiveItems] = useState([]);
   const [newBale, setNewBale] = useState(emptyForm);
+  const [receiveError, setReceiveError] = useState("");
+  const [receiveSaving, setReceiveSaving] = useState(false);
   const [orderForm, setOrderForm] = useState(createEmptyOrder);
   const [orderError, setOrderError] = useState("");
   const [labelBale, setLabelBale] = useState(null);
@@ -194,10 +466,14 @@ function Bales() {
   const [labelQr, setLabelQr] = useState("");
   const [labelError, setLabelError] = useState("");
 
+  const titleRef = useRef(null);
+  const triggerRef = useRef(null);
   const scanInputRef = useRef(null);
+  const receiveErrorRef = useRef(null);
   const qrScanHandlerRef = useRef(null);
   const qrDecodeHandledRef = useRef(false);
   const skipInitialBaleSaveRef = useRef(true);
+
   const isMobileDevice =
     typeof navigator !== "undefined" &&
     (/Android|iPhone|iPad|iPod|IEMobile|Windows Phone/i.test(
@@ -209,24 +485,20 @@ function Bales() {
     typeof window !== "undefined" &&
     window.isSecureContext &&
     Boolean(navigator.mediaDevices?.getUserMedia);
+
   const calculatedProfit = useMemo(
     () =>
       receivingOrderId
         ? calculateOrderProfit(receivingOrderId, receiveItems, catalogProducts)
         : calculateManualBaleProfit(newBale),
-    [
-      receivingOrderId,
-      receiveItems,
-      catalogProducts,
-      newBale.cost,
-      newBale.stock,
-      newBale.sellingPrice,
-      newBale.date,
-    ]
+    [receivingOrderId, receiveItems, catalogProducts, newBale]
   );
 
-  // Load records from the API once.
-  useEffect(() => {
+  // ----- Loading -----
+
+  const loadBales = useCallback(() => {
+    setIsLoading(true);
+    setLoadError("");
     getBales()
       .then((list) => {
         setBales(list.map(normalizeBale));
@@ -234,11 +506,38 @@ function Bales() {
       })
       .catch((error) => {
         console.error("Unable to load bale records:", error);
+        setLoadError(
+          error?.message || "Something went wrong while loading bales."
+        );
+      })
+      .finally(() => setIsLoading(false));
+  }, []);
+
+  useEffect(() => {
+    loadBales();
+  }, [loadBales]);
+
+  // ----- Saving (whole-array save, skipped until the first load completes) -----
+
+  const persistBales = useCallback((list) => {
+    saveTicketRef.current += 1;
+    const ticket = saveTicketRef.current;
+    setSaveState("saving");
+    setSaveError("");
+
+    saveBales(list)
+      .then(() => {
+        if (ticket === saveTicketRef.current) setSaveState("saved");
+      })
+      .catch((error) => {
+        console.error("Unable to save bale records:", error);
+        if (ticket === saveTicketRef.current) {
+          setSaveState("error");
+          setSaveError(error?.message || "");
+        }
       });
   }, []);
 
-  // Save every addition, edit, and deletion through the API.
-  // Skipped until the first load finishes so an empty list never overwrites the API data.
   useEffect(() => {
     if (!loaded) return;
     if (skipInitialBaleSaveRef.current) {
@@ -246,10 +545,20 @@ function Bales() {
       return;
     }
 
-    saveBales(bales).catch((error) =>
-      console.error("Unable to save bale records:", error)
-    );
-  }, [bales, loaded]);
+    persistBales(bales);
+  }, [bales, loaded, persistBales]);
+
+  useEffect(() => {
+    if (saveState !== "saved") return undefined;
+    const timer = window.setTimeout(() => setSaveState("idle"), 3000);
+    return () => window.clearTimeout(timer);
+  }, [saveState]);
+
+  useEffect(() => {
+    if (!notice || notice.type !== "success") return undefined;
+    const timer = window.setTimeout(() => setNotice(null), 7000);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
 
   useEffect(() => {
     getProducts()
@@ -268,6 +577,8 @@ function Bales() {
       })
       .finally(() => setSuppliersLoading(false));
   }, []);
+
+  // ----- Scanner -----
 
   useEffect(() => {
     if (showAddModal && !isMobileDevice) scanInputRef.current?.focus();
@@ -344,6 +655,8 @@ function Bales() {
     };
   }, [showAddModal, cameraRequested]);
 
+  // ----- Label codes -----
+
   useEffect(() => {
     if (!labelBale) return undefined;
 
@@ -385,13 +698,162 @@ function Bales() {
     };
   }, [labelBale]);
 
-  const handleOpenAdd = () => {
+  // Bring a validation message into view inside the scrolling dialog body.
+  useEffect(() => {
+    if (receiveError) receiveErrorRef.current?.scrollIntoView?.({ block: "nearest" });
+  }, [receiveError]);
+
+  // ----- Derived data -----
+
+  const baleSuppliers = useMemo(
+    () => [...new Set(bales.map((bale) => bale.supplier).filter(Boolean))],
+    [bales]
+  );
+
+  const visibleSortOptions = SORT_OPTIONS.filter(
+    (option) => isAdmin || !option.adminOnly
+  );
+
+  const filteredBales = useMemo(() => {
+    const search = searchTerm.trim().toLowerCase();
+    const [sortKey, direction] = sort.split(":");
+
+    return bales
+      .filter((bale) => {
+        const matchesSearch =
+          !search ||
+          String(bale.id).toLowerCase().includes(search) ||
+          String(bale.supplier).toLowerCase().includes(search) ||
+          (bale.items || []).some((item) =>
+            String(item.type).toLowerCase().includes(search)
+          );
+        const matchesStatus =
+          statusFilter === "ALL" || getBaleStatus(bale) === statusFilter;
+        const matchesSupplier =
+          supplierFilter === "ALL" || bale.supplier === supplierFilter;
+        return matchesSearch && matchesStatus && matchesSupplier;
+      })
+      .sort(makeComparator(sortKey, direction));
+  }, [bales, searchTerm, statusFilter, supplierFilter, sort]);
+
+  const total = filteredBales.length;
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const pageStart = total === 0 ? 0 : (safePage - 1) * PAGE_SIZE + 1;
+  const pageEnd = Math.min(safePage * PAGE_SIZE, total);
+  const visibleBales = filteredBales.slice(
+    (safePage - 1) * PAGE_SIZE,
+    safePage * PAGE_SIZE
+  );
+
+  const hasFilters =
+    searchTerm.trim() !== "" ||
+    statusFilter !== "ALL" ||
+    supplierFilter !== "ALL";
+
+  const receivedBales = bales.filter((bale) => bale.received !== false);
+  const pendingOrders = bales.filter((bale) => bale.received === false);
+  const receivedTotal = receiveItems.reduce(
+    (sum, item) =>
+      sum + Number(item.receivedBefore || 0) + Number(item.receivedQuantity || 0),
+    0
+  );
+  const orderCost = calculateOrderCost(orderForm.items);
+  const totalCost = bales.reduce(
+    (sum, bale) => sum + Number(bale.cost || 0),
+    0
+  );
+  const totalProfit = bales.reduce(
+    (sum, bale) =>
+      sum + (bale.received === false ? 0 : Number(bale.profit || 0)),
+    0
+  );
+
+  const isReceiveDirty = Boolean(
+    scanInput ||
+      receivingOrderId ||
+      editingId !== null ||
+      newBale.id ||
+      newBale.supplierId ||
+      newBale.cost ||
+      newBale.stock ||
+      newBale.sellingPrice
+  );
+  const isOrderDirty = Boolean(
+    orderForm.supplierId || orderForm.items.length > 0
+  );
+
+  // ----- Filters, sorting, paging -----
+
+  const updateSort = (value) => {
+    setSort(value);
+    setPage(1);
+  };
+
+  const handleHeaderSort = (key) => {
+    const [currentKey, currentDirection] = sort.split(":");
+    if (currentKey === key) {
+      updateSort(`${key}:${currentDirection === "asc" ? "desc" : "asc"}`);
+    } else {
+      updateSort(`${key}:${DESC_FIRST_KEYS.has(key) ? "desc" : "asc"}`);
+    }
+  };
+
+  const clearFilters = () => {
+    setSearchTerm("");
+    setStatusFilter("ALL");
+    setSupplierFilter("ALL");
+    setPage(1);
+  };
+
+  const togglePendingFilter = () => {
+    setStatusFilter((current) => (current === "ON ORDER" ? "ALL" : "ON ORDER"));
+    setPage(1);
+  };
+
+  const renderSortHeader = (label, key, className = "") => {
+    const [currentKey, direction] = sort.split(":");
+    const active = currentKey === key;
+    const Icon = active ? (direction === "asc" ? ArrowUp : ArrowDown) : ArrowUpDown;
+    return (
+      <th
+        scope="col"
+        className={className}
+        aria-sort={
+          active ? (direction === "asc" ? "ascending" : "descending") : "none"
+        }
+      >
+        <button
+          type="button"
+          className="bl-sort-btn"
+          onClick={() => handleHeaderSort(key)}
+        >
+          {label}
+          <Icon size={14} aria-hidden="true" />
+        </button>
+      </th>
+    );
+  };
+
+  // ----- Receive / add dialog -----
+
+  const rememberTrigger = (event) => {
+    triggerRef.current = event?.currentTarget ?? null;
+  };
+
+  const resetReceiveForm = () => {
     setNewBale({ ...emptyForm, date: getToday() });
     setScanInput("");
     setScanMessage("");
+    setReceiveError("");
     setEditingId(null);
     setReceivingOrderId(null);
     setReceiveItems([]);
+  };
+
+  const handleOpenAdd = (event) => {
+    rememberTrigger(event);
+    resetReceiveForm();
     setShowAddModal(true);
   };
 
@@ -400,12 +862,298 @@ function Bales() {
     setCameraStarting(false);
     setCameraError("");
     setShowAddModal(false);
-    setNewBale({ ...emptyForm, date: getToday() });
-    setScanInput("");
-    setScanMessage("");
+    resetReceiveForm();
+  };
+
+  const handleOpenReceive = (order, event) => {
+    rememberTrigger(event);
+    resetReceiveForm();
+    setScanMessage(`Scan the label for order ${order.id} to load it.`);
+    setShowAddModal(true);
+  };
+
+  const prepareOrderForReceiving = (order) => {
+    const items = (order.items || []).map((item) => {
+      const orderedQuantity = Number(item.orderedQuantity ?? item.quantity ?? 0);
+      const receivedBefore = Number(item.receivedQuantity ?? 0);
+      return {
+        ...item,
+        receivedBefore,
+        receivedQuantity: String(Math.max(0, orderedQuantity - receivedBefore)),
+      };
+    });
+    const expectedStock = items.reduce(
+      (sum, item) =>
+        sum + item.receivedBefore + Number(item.receivedQuantity || 0),
+      0
+    );
+
+    setNewBale({
+      id: order.id,
+      supplier: order.supplier,
+      cost: String(order.cost),
+      stock: String(expectedStock),
+      date: getToday(),
+    });
+    setReceiveItems(items);
+    setReceivingOrderId(order.id);
     setEditingId(null);
-    setReceivingOrderId(null);
-    setReceiveItems([]);
+  };
+
+  const handleReceiveQuantityChange = (index, value) => {
+    setReceiveItems((previous) =>
+      previous.map((item, itemIndex) =>
+        itemIndex === index ? { ...item, receivedQuantity: value } : item
+      )
+    );
+    setReceiveError("");
+  };
+
+  const handleScannedBaleId = (value) => {
+    const scannedId = String(value ?? "").trim();
+    setReceiveError("");
+
+    if (!scannedId) {
+      setScanMessage("Please scan a Bale ID.");
+      return;
+    }
+
+    const foundBale = bales.find(
+      (bale) => String(bale.id).trim() === scannedId
+    );
+
+    if (foundBale?.received === false) {
+      prepareOrderForReceiving(foundBale);
+      setScanMessage("Order found. Confirm the quantities received.");
+    } else if (foundBale) {
+      setNewBale({
+        id: String(foundBale.id),
+        supplier: foundBale.supplier ?? "",
+        supplierId: foundBale.supplierId ?? "",
+        cost: foundBale.cost ?? "",
+        stock: foundBale.stock ?? "",
+        sellingPrice: getBaleSellingPrice(foundBale, catalogProducts),
+        date: foundBale.date || getToday(),
+      });
+      setEditingId(foundBale.id);
+      setReceivingOrderId(null);
+      setReceiveItems([]);
+      setScanMessage("Bale found. Information loaded.");
+    } else {
+      setNewBale({ ...emptyForm, id: scannedId, date: getToday() });
+      setEditingId(null);
+      setReceivingOrderId(null);
+      setReceiveItems([]);
+      setScanMessage("Bale ID not found. Enter the bale information manually.");
+    }
+
+    setScanInput("");
+    if (!isMobileDevice) {
+      window.requestAnimationFrame(() => scanInputRef.current?.focus());
+    }
+  };
+
+  qrScanHandlerRef.current = handleScannedBaleId;
+
+  // Most USB barcode and QR scanners type the encoded Bale ID, then send Enter.
+  const handleBarcodeScan = (event) => {
+    event.preventDefault();
+    handleScannedBaleId(scanInput);
+  };
+
+  const handleInputChange = (event) => {
+    const { name, value } = event.target;
+    setNewBale((previous) => ({ ...previous, [name]: value }));
+    setReceiveError("");
+  };
+
+  const handleBaleSupplierChange = (event) => {
+    const supplier = suppliers.find(
+      (entry) => String(entry.id) === event.target.value
+    );
+    setNewBale((previous) => ({
+      ...previous,
+      supplier: supplier?.name ?? "",
+      supplierId: supplier ? String(supplier.id) : "",
+    }));
+    setReceiveError("");
+  };
+
+  const handleSaveBale = async (event) => {
+    event.preventDefault();
+    setReceiveError("");
+
+    const id = String(newBale.id).trim();
+    const supplier = String(newBale.supplier).trim();
+    const cost = Number(newBale.cost);
+    const stock = receivingOrderId
+      ? receiveItems.reduce(
+          (sum, item) =>
+            sum + Number(item.receivedBefore || 0) +
+              Number(item.receivedQuantity || 0),
+          0
+        )
+      : Number(newBale.stock);
+    const profit =
+      calculatedProfit === "" ? Number.NaN : Number(calculatedProfit);
+    const sellingPrice = Number(newBale.sellingPrice);
+    const date = newBale.date;
+    const invalidReceivedQuantity = receiveItems.some((item) => {
+      const quantity = Number(item.receivedQuantity);
+      return (
+        item.receivedQuantity === "" ||
+        !Number.isInteger(quantity) ||
+        quantity < 0
+      );
+    });
+
+    if (
+      !id ||
+      !supplier ||
+      newBale.cost === "" ||
+      (!receivingOrderId && newBale.stock === "") ||
+      (!receivingOrderId && newBale.sellingPrice === "") ||
+      !date ||
+      (receivingOrderId &&
+        (receiveItems.length === 0 || invalidReceivedQuantity || stock < 1))
+    ) {
+      setReceiveError(
+        receivingOrderId && (invalidReceivedQuantity || stock < 1)
+          ? "Enter a whole number of received units for each product (at least one unit in total)."
+          : "Please complete all bale information, including the date."
+      );
+      return;
+    }
+
+    if (!Number.isFinite(profit)) {
+      setReceiveError(
+        "Unable to calculate net profit. Check that the product catalog and prices are available."
+      );
+      return;
+    }
+
+    if (
+      !Number.isFinite(cost) ||
+      !Number.isFinite(stock) ||
+      (!receivingOrderId && !Number.isFinite(sellingPrice)) ||
+      cost < 0 ||
+      stock < 0 ||
+      (!receivingOrderId && sellingPrice < 0) ||
+      !Number.isInteger(stock)
+    ) {
+      setReceiveError(
+        "Please enter valid numbers. Selling price and cost cannot be negative, and stock must be a whole number."
+      );
+      return;
+    }
+
+    if (receivingOrderId) {
+      const orderedBale = bales.find(
+        (bale) => String(bale.id) === String(receivingOrderId)
+      );
+      if (!orderedBale || orderedBale.received !== false) {
+        setReceiveError("This bale order is no longer pending receipt.");
+        return;
+      }
+
+      const receivedItems = receiveItems.map((item) => ({
+        ...item,
+        receivedQuantity:
+          Number(item.receivedBefore || 0) + Number(item.receivedQuantity || 0),
+      }));
+      const fullyReceived = receivedItems.every(
+        (item) =>
+          Number(item.receivedQuantity) >=
+          Number(item.orderedQuantity ?? item.quantity ?? 0)
+      );
+      const receivedBale = {
+        ...orderedBale,
+        cost,
+        stock,
+        profit,
+        date,
+        receivedAt: date,
+        received: fullyReceived,
+        status: fullyReceived ? getStatus(stock) : "ON ORDER",
+        items: receivedItems,
+      };
+
+      setReceiveSaving(true);
+      try {
+        await saveBale(receivedBale);
+      } catch (error) {
+        console.error("Unable to receive bale:", error);
+        setReceiveError(
+          `Unable to receive the bale: ${error.message || "Please try again."}`
+        );
+        setReceiveSaving(false);
+        return;
+      }
+
+      setBales((previous) =>
+        previous.map((bale) =>
+          String(bale.id) === String(receivingOrderId) ? receivedBale : bale
+        )
+      );
+      try {
+        const currentProducts = await getProducts();
+        setCatalogProducts(currentProducts);
+      } catch (error) {
+        console.error("Bale was received, but products could not be refreshed:", error);
+      }
+      setReceiveSaving(false);
+
+      setNotice({
+        type: "success",
+        text: fullyReceived
+          ? `Bale ${id} received and product inventory updated.`
+          : `Partial receipt saved for ${id}. The remaining items are still on order.`,
+      });
+      handleCloseAdd();
+      return;
+    }
+
+    const baleData = {
+      id,
+      supplier,
+      supplierId: newBale.supplierId,
+      cost,
+      stock,
+      profit,
+      date,
+      status: getStatus(stock),
+      received: true,
+    };
+
+    if (editingId !== null) {
+      setBales((previous) =>
+        previous.map((bale) =>
+          String(bale.id) === String(editingId) ? { ...bale, ...baleData } : bale
+        )
+      );
+      setNotice({ type: "success", text: `Bale ${id} updated.` });
+    } else {
+      const duplicate = bales.some((bale) => String(bale.id).trim() === id);
+
+      if (duplicate) {
+        setReceiveError("This Bale ID already exists.");
+        return;
+      }
+
+      setBales((previous) => [...previous, baleData]);
+      setNotice({ type: "success", text: `Bale ${id} added.` });
+    }
+
+    handleCloseAdd();
+  };
+
+  // ----- Order dialog -----
+
+  const handleOpenOrder = (event) => {
+    rememberTrigger(event);
+    setOrderForm(createEmptyOrder());
+    setOrderError("");
+    setShowOrderModal(true);
   };
 
   const handleCloseOrder = () => {
@@ -414,10 +1162,16 @@ function Bales() {
     setOrderError("");
   };
 
-  const handleOpenOrder = () => {
-    setOrderForm(createEmptyOrder());
+  const handleOrderSupplierChange = (event) => {
+    const supplier = suppliers.find(
+      (entry) => String(entry.id) === event.target.value
+    );
+    setOrderForm((previous) => ({
+      ...previous,
+      supplier: supplier?.name ?? "",
+      supplierId: supplier ? String(supplier.id) : "",
+    }));
     setOrderError("");
-    setShowOrderModal(true);
   };
 
   const handleAddOrderItem = () => {
@@ -470,52 +1224,6 @@ function Bales() {
       ...previous,
       items: previous.items.filter((_, itemIndex) => itemIndex !== index),
     }));
-  };
-
-  const prepareOrderForReceiving = (order) => {
-    const items = (order.items || []).map((item) => {
-      const orderedQuantity = Number(
-        item.orderedQuantity ?? item.quantity ?? 0
-      );
-      const receivedBefore = Number(item.receivedQuantity ?? 0);
-      return {
-        ...item,
-        receivedBefore,
-        receivedQuantity: String(
-          Math.max(0, orderedQuantity - receivedBefore)
-        ),
-      };
-    });
-    const expectedStock = items.reduce(
-      (sum, item) =>
-        sum + item.receivedBefore + Number(item.receivedQuantity || 0),
-      0
-    );
-
-    setNewBale({
-      id: order.id,
-      supplier: order.supplier,
-      cost: String(order.cost),
-      stock: String(expectedStock),
-      date: getToday(),
-    });
-    setReceiveItems(items);
-    setReceivingOrderId(order.id);
-    setEditingId(null);
-  };
-
-  const handleOpenReceive = (order) => {
-    setNewBale({ ...emptyForm, date: getToday() });
-    setReceiveItems([]);
-    setReceivingOrderId(null);
-    setEditingId(null);
-    setScanInput("");
-    setScanMessage(`Scan the label for order ${order.id} to load it.`);
-    setShowAddModal(true);
-  };
-
-  const handleOpenLabel = (bale) => {
-    setLabelBale(bale);
   };
 
   const handleSaveOrder = (event) => {
@@ -593,620 +1301,568 @@ function Bales() {
     };
 
     setBales((previous) => [...previous, order]);
-    handleCloseOrder();
-    handleOpenLabel(order);
-  };
-
-  const handleReceiveQuantityChange = (index, value) => {
-    setReceiveItems((previous) =>
-      previous.map((item, itemIndex) =>
-        itemIndex === index
-          ? { ...item, receivedQuantity: value }
-          : item
-      )
-    );
-  };
-
-  const handleScannedBaleId = (value) => {
-    const scannedId = String(value ?? "").trim();
-
-    if (!scannedId) {
-      setScanMessage("Please scan a Bale ID.");
-      return;
-    }
-
-    const foundBale = bales.find(
-      (bale) => String(bale.id).trim() === scannedId
-    );
-
-    if (foundBale?.received === false) {
-      prepareOrderForReceiving(foundBale);
-      setScanMessage("Order found. Confirm the quantities received.");
-    } else if (foundBale) {
-      setNewBale({
-        id: String(foundBale.id),
-        supplier: foundBale.supplier ?? "",
-        supplierId: foundBale.supplierId ?? "",
-        cost: foundBale.cost ?? "",
-        stock: foundBale.stock ?? "",
-        sellingPrice: getBaleSellingPrice(foundBale, catalogProducts),
-        date: foundBale.date || getToday(),
-      });
-      setEditingId(foundBale.id);
-      setReceivingOrderId(null);
-      setReceiveItems([]);
-      setScanMessage("Bale found. Information loaded.");
-    } else {
-      setNewBale({
-        ...emptyForm,
-        id: scannedId,
-        date: getToday(),
-      });
-      setEditingId(null);
-      setReceivingOrderId(null);
-      setReceiveItems([]);
-      setScanMessage("Bale ID not found. Enter the bale information manually.");
-    }
-
-    setScanInput("");
-    if (!isMobileDevice) {
-      window.requestAnimationFrame(() => scanInputRef.current?.focus());
-    }
-  };
-
-  qrScanHandlerRef.current = handleScannedBaleId;
-
-  // Most USB barcode and QR scanners type the encoded Bale ID, then send Enter.
-  const handleBarcodeScan = (event) => {
-    event.preventDefault();
-    handleScannedBaleId(scanInput);
-  };
-
-  const handleInputChange = (event) => {
-    const { name, value } = event.target;
-    setNewBale((previous) => ({ ...previous, [name]: value }));
-  };
-
-  const handleBaleSupplierChange = (event) => {
-    const supplier = suppliers.find(
-      (entry) => String(entry.id) === event.target.value
-    );
-    setNewBale((previous) => ({
-      ...previous,
-      supplier: supplier?.name ?? "",
-      supplierId: supplier ? String(supplier.id) : "",
-    }));
-  };
-
-  const handleOrderSupplierChange = (event) => {
-    const supplier = suppliers.find(
-      (entry) => String(entry.id) === event.target.value
-    );
-    setOrderForm((previous) => ({
-      ...previous,
-      supplier: supplier?.name ?? "",
-      supplierId: supplier ? String(supplier.id) : "",
-    }));
+    setShowOrderModal(false);
+    setOrderForm(createEmptyOrder());
     setOrderError("");
+    setLabelBale(order);
   };
 
-  const handleSaveBale = async (event) => {
+  // ----- Row actions -----
+
+  const handleOpenLabel = (bale, event) => {
+    rememberTrigger(event);
+    setLabelBale(bale);
+  };
+
+  const handleOpenView = (bale, event) => {
+    rememberTrigger(event);
+    setViewBale(bale);
+  };
+
+  const handleOpenStock = (bale, event) => {
+    rememberTrigger(event);
+    setStockBale(bale);
+    setStockValue(String(bale.stock ?? ""));
+    setStockError("");
+  };
+
+  const handleSaveStock = (event) => {
     event.preventDefault();
+    const raw = stockValue.trim();
+    const quantity = Number(raw);
 
-    const id = String(newBale.id).trim();
-    const supplier = String(newBale.supplier).trim();
-    const cost = Number(newBale.cost);
-    const stock = receivingOrderId
-      ? receiveItems.reduce(
-          (sum, item) =>
-            sum + Number(item.receivedBefore || 0) +
-              Number(item.receivedQuantity || 0),
-          0
-        )
-      : Number(newBale.stock);
-    const profit =
-      calculatedProfit === "" ? Number.NaN : Number(calculatedProfit);
-    const sellingPrice = Number(newBale.sellingPrice);
-    const date = newBale.date;
-    const invalidReceivedQuantity = receiveItems.some((item) => {
-      const quantity = Number(item.receivedQuantity);
-      return (
-        item.receivedQuantity === "" ||
-        !Number.isInteger(quantity) ||
-        quantity < 0
-      );
-    });
-
-    if (
-      !id ||
-      !supplier ||
-      newBale.cost === "" ||
-      (!receivingOrderId && newBale.stock === "") ||
-      (!receivingOrderId && newBale.sellingPrice === "") ||
-      !date ||
-      (receivingOrderId &&
-        (receiveItems.length === 0 || invalidReceivedQuantity || stock < 1))
-    ) {
-      alert("Please complete all bale information, including the date.");
-      return;
-    }
-
-    if (!Number.isFinite(profit)) {
-      alert(
-        "Unable to calculate net profit. Check that the product catalog and prices are available."
-      );
-      return;
-    }
-
-    if (
-      !Number.isFinite(cost) ||
-      !Number.isFinite(stock) ||
-      (!receivingOrderId && !Number.isFinite(sellingPrice)) ||
-      cost < 0 ||
-      stock < 0 ||
-      (!receivingOrderId && sellingPrice < 0) ||
-      !Number.isInteger(stock)
-    ) {
-      alert(
-        "Please enter valid numbers. Selling price and cost cannot be negative, and stock must be a whole number."
-      );
-      return;
-    }
-
-    if (receivingOrderId) {
-      const orderedBale = bales.find(
-        (bale) => String(bale.id) === String(receivingOrderId)
-      );
-      if (!orderedBale || orderedBale.received !== false) {
-        alert("This bale order is no longer pending receipt.");
-        return;
-      }
-
-      const receivedItems = receiveItems.map((item) => ({
-        ...item,
-        receivedQuantity:
-          Number(item.receivedBefore || 0) +
-          Number(item.receivedQuantity || 0),
-      }));
-      const fullyReceived = receivedItems.every(
-        (item) =>
-          Number(item.receivedQuantity) >=
-          Number(item.orderedQuantity ?? item.quantity ?? 0)
-      );
-      const receivedBale = {
-        ...orderedBale,
-        cost,
-        stock,
-        profit,
-        date,
-        receivedAt: date,
-        received: fullyReceived,
-        status: fullyReceived ? getStatus(stock) : "ON ORDER",
-        items: receivedItems,
-      };
-
-      try {
-        await saveBale(receivedBale);
-      } catch (error) {
-        console.error("Unable to receive bale:", error);
-        alert(
-          `Unable to receive the bale: ${
-            error.message || "Please try again."
-          }`
-        );
-        return;
-      }
-
-      setBales((previous) =>
-        previous.map((bale) =>
-          String(bale.id) === String(receivingOrderId) ? receivedBale : bale
-        )
-      );
-      try {
-        const currentProducts = await getProducts();
-        setCatalogProducts(currentProducts);
-      } catch (error) {
-        console.error("Bale was received, but products could not be refreshed:", error);
-      }
-
-      alert(
-        fullyReceived
-          ? "Bale received and product inventory updated successfully!"
-          : "Partial receipt saved. The remaining items are still on order."
-      );
-      handleCloseAdd();
-      return;
-    }
-
-    const baleData = {
-      id,
-      supplier,
-      supplierId: newBale.supplierId,
-      cost,
-      stock,
-      profit,
-      date,
-      status: getStatus(stock),
-      received: true,
-    };
-
-    if (editingId !== null) {
-      setBales((previous) =>
-        previous.map((bale) =>
-          String(bale.id) === String(editingId)
-            ? { ...bale, ...baleData }
-            : bale
-        )
-      );
-      alert("Bale information updated successfully!");
-    } else {
-      const duplicate = bales.some((bale) => String(bale.id).trim() === id);
-
-      if (duplicate) {
-        alert("This Bale ID already exists.");
-        return;
-      }
-
-      setBales((previous) => [...previous, baleData]);
-      alert("New bale added successfully!");
-    }
-
-    handleCloseAdd();
-  };
-
-  const handleView = (bale) => {
-    const itemDetails = (bale.items || [])
-      .map(
-        (item) =>
-          `${item.type}: ${
-            item.receivedQuantity ?? item.orderedQuantity ?? item.quantity
-          }`
-      )
-      .join("\n");
-
-    alert(
-      `BALE DETAILS\n\n` +
-        `Bale ID: ${bale.id}\n` +
-        `Supplier: ${bale.supplier}\n` +
-        (isAdmin ? `Cost: ₱${Number(bale.cost).toLocaleString()}\n` : "") +
-        `Stock: ${bale.stock}\n` +
-        (isAdmin ? `Net Profit: ₱${Number(bale.profit).toLocaleString()}\n` : "") +
-        `Date: ${
-          bale.received === false
-            ? bale.orderDate || "Not available"
-            : bale.date || "Not available"
-        }\n` +
-        `Status: ${getBaleStatus(bale)}\n` +
-        (itemDetails ? `\nProducts:\n${itemDetails}` : "")
-    );
-  };
-
-  const handleEditStock = (bale) => {
-    const updatedStock = prompt(
-      `Enter new stock quantity for ${bale.id}:`,
-      bale.stock
-    );
-
-    if (updatedStock === null || updatedStock.trim() === "") return;
-
-    const quantity = Number(updatedStock);
-
-    if (!Number.isInteger(quantity) || quantity < 0) {
-      alert("Please enter a valid whole number.");
+    if (raw === "" || !Number.isInteger(quantity) || quantity < 0) {
+      setStockError("Enter a whole number, 0 or higher.");
       return;
     }
 
     setBales((previous) =>
       previous.map((item) =>
-        String(item.id) === String(bale.id)
+        String(item.id) === String(stockBale.id)
           ? { ...item, stock: quantity, status: getStatus(quantity) }
           : item
       )
     );
+    setNotice({
+      type: "success",
+      text: `Stock for ${stockBale.id} set to ${quantity}.`,
+    });
+    setStockBale(null);
   };
 
-  const handleDelete = (id) => {
-    if (!window.confirm("Are you sure you want to delete this bale?")) return;
+  const handleOpenDelete = (bale, event) => {
+    rememberTrigger(event);
+    setDeleteBale(bale);
+  };
 
+  const handleConfirmDelete = () => {
+    const id = deleteBale.id;
     setBales((previous) =>
       previous.filter((bale) => String(bale.id) !== String(id))
     );
+    setNotice({ type: "success", text: `Bale ${id} deleted.` });
+    setDeleteBale(null);
   };
 
-  const baleSuppliers = useMemo(
-    () => [...new Set(bales.map((bale) => bale.supplier).filter(Boolean))],
-    [bales]
-  );
+  // ----- Render -----
 
-  const filteredBales = useMemo(() => {
-    return bales.filter((bale) => {
-      const search = searchTerm.toLowerCase();
-
-      const matchesSearch =
-        String(bale.id).toLowerCase().includes(search) ||
-        String(bale.supplier).toLowerCase().includes(search) ||
-        (bale.items || []).some((item) =>
-          String(item.type).toLowerCase().includes(search)
-        );
-
-      const matchesStatus =
-        statusFilter === "ALL" || getBaleStatus(bale) === statusFilter;
-
-      const matchesSupplier =
-        supplierFilter === "ALL" || bale.supplier === supplierFilter;
-
-      return matchesSearch && matchesStatus && matchesSupplier;
-    });
-  }, [bales, searchTerm, statusFilter, supplierFilter]);
-
-  const receivedBales = bales.filter((bale) => bale.received !== false);
-  const pendingOrders = bales.filter((bale) => bale.received === false);
-  const receivedTotal = receiveItems.reduce(
-    (sum, item) =>
-      sum + Number(item.receivedBefore || 0) +
-        Number(item.receivedQuantity || 0),
-    0
-  );
-  const totalBales = receivedBales.length;
-  const totalSuppliers = baleSuppliers.length;
-  const orderCost = calculateOrderCost(orderForm.items);
-  const totalCost = bales.reduce(
-    (sum, bale) => sum + Number(bale.cost || 0),
-    0
-  );
-  const totalProfit = bales.reduce(
-    (sum, bale) =>
-      sum + (bale.received === false ? 0 : Number(bale.profit || 0)),
-    0
-  );
+  const isStockDirty =
+    stockBale !== null && stockValue.trim() !== String(stockBale.stock ?? "");
 
   return (
     <div className="bales-page">
-      <div className="bales-header">
-        <div>
-          <h1>Bales Management</h1>
-          <p>Order bales, print labels, and receive stock by scanning.</p>
-        </div>
-        <div className="bales-header-actions">
-          <button
-            className="order-bale-btn"
-            onClick={handleOpenOrder}
-            disabled={!loaded}
-          >
-            + Order Bale
-          </button>
-          <button
-            className="add-bale-btn"
-            onClick={handleOpenAdd}
-            disabled={!loaded}
-          >
-            {/* + Add Bale */}
-            Receive Bale
-          </button>
-        </div>
-      </div>
+      {isLoading && <Loading message="Loading bales..." />}
+      {receiveSaving && <Loading message="Saving bale..." />}
 
-      <div className="bales-summary">
-        <div className="summary-card">
-          <span>Bales Received</span>
-          <h2>{totalBales}</h2>
+      <div className="bl-content">
+        <div className="bl-title-row">
+          <div className="bl-title-text">
+            <h1 ref={titleRef} tabIndex={-1}>
+              Bales Management
+            </h1>
+            <p>Order bales, print labels, and receive stock by scanning.</p>
+          </div>
+
+          <div className="bl-title-actions">
+            <div
+              className={`bl-save-status ${saveState}`}
+              role="status"
+              aria-live="polite"
+            >
+              {saveState === "saving" && <span>Saving changes…</span>}
+              {saveState === "saved" && (
+                <span>
+                  <Check size={15} aria-hidden="true" /> Changes saved
+                </span>
+              )}
+              {saveState === "error" && (
+                <span>
+                  <AlertTriangle size={15} aria-hidden="true" /> Couldn’t save
+                  {saveError ? ` (${saveError})` : ""}.{" "}
+                  <button
+                    type="button"
+                    className="bl-link-btn"
+                    onClick={() => persistBales(bales)}
+                  >
+                    Retry
+                  </button>
+                </span>
+              )}
+            </div>
+
+            <button
+              type="button"
+              className="bl-btn bl-btn-secondary bl-title-btn"
+              onClick={handleOpenOrder}
+              disabled={!loaded}
+            >
+              <Plus size={18} aria-hidden="true" />
+              Order Bale
+            </button>
+            <button
+              type="button"
+              className="bl-btn bl-btn-primary bl-title-btn"
+              onClick={handleOpenAdd}
+              disabled={!loaded}
+            >
+              <Inbox size={18} aria-hidden="true" />
+              Receive Bale
+            </button>
+          </div>
         </div>
-        <div className="summary-card">
-          <span>Orders Pending</span>
-          <h2>{pendingOrders.length}</h2>
-        </div>
-        <div className="summary-card">
-          <span>Total Suppliers</span>
-          <h2>{totalSuppliers}</h2>
-        </div>
-        {isAdmin && (
+
+        {notice && (
+          <div
+            className={`bl-notice bl-notice-${notice.type}`}
+            role={notice.type === "error" ? "alert" : "status"}
+          >
+            {notice.type === "error" ? (
+              <AlertTriangle size={18} aria-hidden="true" />
+            ) : (
+              <Check size={18} aria-hidden="true" />
+            )}
+            <span>{notice.text}</span>
+            <button
+              type="button"
+              className="bl-notice-close"
+              aria-label="Dismiss message"
+              onClick={() => setNotice(null)}
+            >
+              <X size={16} aria-hidden="true" />
+            </button>
+          </div>
+        )}
+
+        {loadError && !loaded ? (
+          <div className="bl-state bl-state-error" role="alert">
+            <span className="bl-state-icon">
+              <AlertTriangle size={28} aria-hidden="true" />
+            </span>
+            <h2>Couldn’t load bales</h2>
+            <p>{loadError}</p>
+            <button
+              type="button"
+              className="bl-btn bl-btn-primary"
+              onClick={loadBales}
+            >
+              Try again
+            </button>
+          </div>
+        ) : (
           <>
-            <div className="summary-card">
-              <span>Total Cost</span>
-              <h2>₱{totalCost.toLocaleString()}</h2>
+            {/* Summary */}
+            <div className="bl-summary">
+              <div className="bl-card">
+                <span className="bl-card-label">Bales received</span>
+                <span className="bl-card-value">{receivedBales.length}</span>
+              </div>
+
+              <button
+                type="button"
+                className={`bl-card bl-card-button ${
+                  statusFilter === "ON ORDER" ? "selected" : ""
+                }`}
+                aria-pressed={statusFilter === "ON ORDER"}
+                onClick={togglePendingFilter}
+              >
+                <span className="bl-card-label">Orders pending</span>
+                <span className="bl-card-value">{pendingOrders.length}</span>
+                <span className="bl-card-hint">
+                  {statusFilter === "ON ORDER" ? "Showing pending only" : "Tap to filter"}
+                </span>
+              </button>
+
+              <div className="bl-card">
+                <span className="bl-card-label">Suppliers</span>
+                <span className="bl-card-value">{baleSuppliers.length}</span>
+              </div>
+
+              {isAdmin && (
+                <>
+                  <div className="bl-card">
+                    <span className="bl-card-label">Total cost</span>
+                    <span className="bl-card-value">{formatPeso(totalCost)}</span>
+                  </div>
+                  <div className="bl-card">
+                    <span className="bl-card-label">Total net profit</span>
+                    <span className="bl-card-value">{formatPeso(totalProfit)}</span>
+                  </div>
+                </>
+              )}
             </div>
-            <div className="summary-card">
-              <span>Total Net Profit</span>
-              <h2>₱{totalProfit.toLocaleString()}</h2>
+
+            {/* Toolbar */}
+            <div className="bl-toolbar">
+              <div className="bl-search">
+                <Search className="bl-search-icon" size={18} aria-hidden="true" />
+                <input
+                  type="search"
+                  placeholder="Search bale ID, supplier or product"
+                  aria-label="Search bales"
+                  value={searchTerm}
+                  onChange={(event) => {
+                    setSearchTerm(event.target.value);
+                    setPage(1);
+                  }}
+                />
+                {searchTerm && (
+                  <button
+                    type="button"
+                    className="bl-search-clear"
+                    aria-label="Clear search"
+                    onClick={() => {
+                      setSearchTerm("");
+                      setPage(1);
+                    }}
+                  >
+                    <X size={16} aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+
+              <select
+                className="bl-select"
+                aria-label="Filter by status"
+                value={statusFilter}
+                onChange={(event) => {
+                  setStatusFilter(event.target.value);
+                  setPage(1);
+                }}
+              >
+                <option value="ALL">All statuses</option>
+                <option value="ON ORDER">On order</option>
+                <option value="AVAILABLE">Available</option>
+                <option value="NEARLY SOLD">Nearly sold</option>
+                <option value="SOLD OUT">Sold out</option>
+              </select>
+
+              <select
+                className="bl-select"
+                aria-label="Filter by supplier"
+                value={supplierFilter}
+                onChange={(event) => {
+                  setSupplierFilter(event.target.value);
+                  setPage(1);
+                }}
+              >
+                <option value="ALL">All suppliers</option>
+                {baleSuppliers.map((supplier) => (
+                  <option key={supplier} value={supplier}>
+                    {supplier}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                className="bl-select bl-sort-select"
+                aria-label="Sort bales"
+                value={sort}
+                onChange={(event) => updateSort(event.target.value)}
+              >
+                {visibleSortOptions.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    Sort: {option.label}
+                  </option>
+                ))}
+              </select>
+
+              {hasFilters && (
+                <button
+                  type="button"
+                  className="bl-btn bl-btn-secondary bl-clear-btn"
+                  onClick={clearFilters}
+                >
+                  Clear filters
+                </button>
+              )}
             </div>
+
+            {/* List */}
+            {bales.length === 0 ? (
+              <div className="bl-state">
+                <span className="bl-state-icon">
+                  <Package size={28} aria-hidden="true" />
+                </span>
+                <h2>No bales yet</h2>
+                <p>Order your first bale, print its label, then scan it when it arrives.</p>
+                <button
+                  type="button"
+                  className="bl-btn bl-btn-primary"
+                  onClick={handleOpenOrder}
+                  disabled={!loaded}
+                >
+                  <Plus size={18} aria-hidden="true" />
+                  Order bale
+                </button>
+              </div>
+            ) : total === 0 ? (
+              <div className="bl-state">
+                <span className="bl-state-icon">
+                  <Search size={28} aria-hidden="true" />
+                </span>
+                <h2>No matching bales</h2>
+                <p>Try a different search, status or supplier.</p>
+                {hasFilters && (
+                  <button
+                    type="button"
+                    className="bl-btn bl-btn-secondary"
+                    onClick={clearFilters}
+                  >
+                    Clear filters
+                  </button>
+                )}
+              </div>
+            ) : (
+              <>
+                <div className="bl-table-container">
+                  <table className="bl-table">
+                    <caption className="bl-sr-only">
+                      Bales, page {safePage} of {totalPages}
+                    </caption>
+                    <thead>
+                      <tr>
+                        {renderSortHeader("Bale ID", "id")}
+                        {renderSortHeader("Supplier", "supplier")}
+                        {isAdmin && renderSortHeader("Cost", "cost", "bl-th-num")}
+                        {renderSortHeader("Stock", "stock", "bl-th-num")}
+                        {isAdmin &&
+                          renderSortHeader("Net profit", "profit", "bl-th-num")}
+                        {renderSortHeader("Date", "date")}
+                        {renderSortHeader("Status", "status")}
+                        <th scope="col" className="bl-th-actions">
+                          Actions
+                        </th>
+                      </tr>
+                    </thead>
+
+                    <tbody>
+                      {visibleBales.map((bale) => {
+                        const status = getBaleStatus(bale);
+                        const pending = bale.received === false;
+                        const itemSummary = summarizeItems(bale);
+
+                        return (
+                          <tr key={bale.id}>
+                            <td data-label="Bale ID" className="bl-cell-id">
+                              <div className="bl-id">{bale.id}</div>
+                              {itemSummary && (
+                                <div className="bl-id-sub">{itemSummary}</div>
+                              )}
+                            </td>
+
+                            <td data-label="Supplier" className="bl-cell-supplier">
+                              {text(bale.supplier) || "—"}
+                            </td>
+
+                            {isAdmin && (
+                              <td data-label="Cost" className="bl-num">
+                                {formatPeso(bale.cost)}
+                              </td>
+                            )}
+
+                            <td data-label="Stock" className="bl-num">
+                              {getDisplayStock(bale)}
+                            </td>
+
+                            {isAdmin && (
+                              <td data-label="Net profit" className="bl-num">
+                                {pending ? "—" : formatPeso(bale.profit)}
+                              </td>
+                            )}
+
+                            <td data-label="Date">
+                              {getDisplayDate(bale) || "—"}
+                              {pending && (
+                                <span className="bl-date-hint"> (ordered)</span>
+                              )}
+                            </td>
+
+                            <td data-label="Status" className="bl-cell-status">
+                              <StatusPill status={status} />
+                            </td>
+
+                            <td data-label="Actions" className="bl-cell-actions">
+                              <div className="bl-actions">
+                                <button
+                                  type="button"
+                                  className="bl-icon-btn bl-view"
+                                  aria-label={`View ${bale.id}`}
+                                  title="View"
+                                  onClick={(event) => handleOpenView(bale, event)}
+                                >
+                                  <Eye size={18} aria-hidden="true" />
+                                  <span className="bl-action-text">View</span>
+                                </button>
+
+                                {pending ? (
+                                  <>
+                                    <button
+                                      type="button"
+                                      className="bl-icon-btn bl-receive"
+                                      aria-label={`Receive ${bale.id}`}
+                                      title="Receive"
+                                      onClick={(event) =>
+                                        handleOpenReceive(bale, event)
+                                      }
+                                    >
+                                      <Inbox size={18} aria-hidden="true" />
+                                      <span className="bl-action-text">Receive</span>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className="bl-icon-btn bl-tag"
+                                      aria-label={`Label for ${bale.id}`}
+                                      title="Label"
+                                      onClick={(event) =>
+                                        handleOpenLabel(bale, event)
+                                      }
+                                    >
+                                      <Tag size={18} aria-hidden="true" />
+                                      <span className="bl-action-text">Label</span>
+                                    </button>
+                                  </>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    className="bl-icon-btn bl-edit"
+                                    aria-label={`Edit stock of ${bale.id}`}
+                                    title="Edit stock"
+                                    onClick={(event) => handleOpenStock(bale, event)}
+                                  >
+                                    <Pencil size={18} aria-hidden="true" />
+                                    <span className="bl-action-text">Edit stock</span>
+                                  </button>
+                                )}
+
+                                {isAdmin && (
+                                  <button
+                                    type="button"
+                                    className="bl-icon-btn bl-delete"
+                                    aria-label={`Delete ${bale.id}`}
+                                    title="Delete"
+                                    onClick={(event) => handleOpenDelete(bale, event)}
+                                  >
+                                    <Trash2 size={18} aria-hidden="true" />
+                                    <span className="bl-action-text">Delete</span>
+                                  </button>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+
+                <div className="bl-footer-row">
+                  <p className="bl-footer" aria-live="polite">
+                    Showing {pageStart}–{pageEnd} of {total}
+                    {hasFilters ? ` (filtered from ${bales.length})` : ""}
+                  </p>
+
+                  {totalPages > 1 && (
+                    <nav className="bl-pagination" aria-label="Bale pages">
+                      <button
+                        type="button"
+                        className="bl-page-btn"
+                        aria-label="Previous page"
+                        disabled={safePage <= 1}
+                        onClick={() => setPage(safePage - 1)}
+                      >
+                        <ChevronLeft size={18} aria-hidden="true" />
+                      </button>
+                      <span className="bl-page-indicator">
+                        Page {safePage} of {totalPages}
+                      </span>
+                      <button
+                        type="button"
+                        className="bl-page-btn"
+                        aria-label="Next page"
+                        disabled={safePage >= totalPages}
+                        onClick={() => setPage(safePage + 1)}
+                      >
+                        <ChevronRight size={18} aria-hidden="true" />
+                      </button>
+                    </nav>
+                  )}
+                </div>
+              </>
+            )}
           </>
         )}
       </div>
 
-      <div className="bales-toolbar">
-        <input
-          type="text"
-          placeholder="Search Bale ID or Supplier..."
-          value={searchTerm}
-          onChange={(event) => setSearchTerm(event.target.value)}
-        />
-
-        <select
-          value={statusFilter}
-          onChange={(event) => setStatusFilter(event.target.value)}
-        >
-          <option value="ALL">All Status</option>
-          <option value="ON ORDER">On Order</option>
-          <option value="AVAILABLE">Available</option>
-          <option value="NEARLY SOLD">Nearly Sold</option>
-          <option value="SOLD OUT">Sold Out</option>
-        </select>
-
-        <select
-          value={supplierFilter}
-          onChange={(event) => setSupplierFilter(event.target.value)}
-        >
-          <option value="ALL">All Suppliers</option>
-          {baleSuppliers.map((supplier) => (
-            <option key={supplier} value={supplier}>
-              {supplier}
-            </option>
-          ))}
-        </select>
-      </div>
-
-      <div className="bales-table-container">
-        <table className="bales-table">
-          <thead>
-            <tr>
-              <th>Bale ID</th>
-              <th>Supplier</th>
-              {isAdmin && <th>Cost</th>}
-              <th>Stock</th>
-              {isAdmin && <th>Net Profit</th>}
-              <th>Date</th>
-              <th>Status</th>
-              <th>Actions</th>
-            </tr>
-          </thead>
-
-          <tbody>
-            {filteredBales.length > 0 ? (
-              filteredBales.map((bale) => {
-                const status = getBaleStatus(bale);
-
-                return (
-                  <tr key={bale.id}>
-                    <td data-label="Bale ID">{bale.id}</td>
-                    <td data-label="Supplier">{bale.supplier}</td>
-                    {isAdmin && (
-                      <td data-label="Cost">
-                        ₱{Number(bale.cost).toLocaleString()}
-                      </td>
-                    )}
-                    <td data-label="Stock">
-                      {bale.received === false
-                        ? (bale.items || []).reduce(
-                            (sum, item) =>
-                              sum + Number(item.orderedQuantity ?? item.quantity ?? 0),
-                            0
-                          )
-                        : bale.stock}
-                    </td>
-                    {isAdmin && (
-                      <td data-label="Net Profit">
-                        ₱{Number(bale.profit).toLocaleString()}
-                      </td>
-                    )}
-                    <td data-label="Date">
-                      {bale.received === false
-                        ? bale.orderDate || "—"
-                        : bale.date || "—"}
-                    </td>
-                    <td data-label="Status">
-                      <span
-                        className={`status-badge ${status
-                          .toLowerCase()
-                          .replaceAll(" ", "-")}`}
-                      >
-                        {status}
-                      </span>
-                    </td>
-                    <td data-label="Actions">
-                      <div className="bale-actions">
-                        <button
-                          className="view-btn"
-                          onClick={() => handleView(bale)}
-                        >
-                          View
-                        </button>
-                        {bale.received === false ? (
-                          <>
-                            <button
-                              className="receive-btn"
-                              onClick={() => handleOpenReceive(bale)}
-                            >
-                              Receive
-                            </button>
-                            <button
-                              className="label-btn"
-                              onClick={() => handleOpenLabel(bale)}
-                            >
-                              Label
-                            </button>
-                          </>
-                        ) : (
-                          <button
-                            className="edit-btn"
-                            onClick={() => handleEditStock(bale)}
-                          >
-                            Edit Stock
-                          </button>
-                        )}
-                        {isAdmin && (
-                          <button
-                            className="delete-btn"
-                            onClick={() => handleDelete(bale.id)}
-                          >
-                            Delete
-                          </button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })
-            ) : (
-              <tr className="no-bales-row">
-                <td colSpan={isAdmin ? 8 : 6} className="no-bales">
-                  No bale records found.
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
-
+      {/* Receive / add dialog */}
       {showAddModal && (
-        <div className="bale-modal-overlay">
-          <div className="bale-modal">
-            <div className="modal-header">
-              <div>
-                <h2>
-                  {receivingOrderId
-                    ? "Receive Ordered Bale"
-                    : editingId !== null
-                      ? "Update Bale"
-                      : "Add New Bale"}
-                </h2>
-                <p>
-                  Scan a QR code live or use a handheld barcode scanner to load a bale order.
-                </p>
-              </div>
+        <BalesDialog
+          labelId="bales-receive-title"
+          descId="bales-receive-desc"
+          canDismiss={!isReceiveDirty && !receiveSaving}
+          onClose={handleCloseAdd}
+          returnFocusRef={triggerRef}
+          fallbackFocusRef={titleRef}
+          dialogClassName="bl-modal-wide"
+        >
+          <DialogHeader
+            titleId="bales-receive-title"
+            descId="bales-receive-desc"
+            title={
+              receivingOrderId
+                ? "Receive Ordered Bale"
+                : editingId !== null
+                  ? "Update Bale"
+                  : "Receive Bale"
+            }
+            description="Scan a QR code live or use a handheld barcode scanner to load a bale order."
+            onClose={handleCloseAdd}
+          />
 
-              <button
-                className="close-modal-btn"
-                onClick={handleCloseAdd}
-                type="button"
-              >
-                &times;
-              </button>
-            </div>
-
-            <form onSubmit={handleBarcodeScan}>
-              <label htmlFor="barcodeInput">Scan Bale Barcode / QR Code</label>
-
-              <div className="scanner-input-group">
+          <div className="bl-modal-body">
+            <form className="bl-scan-form" onSubmit={handleBarcodeScan}>
+              <label htmlFor="barcodeInput">Scan bale barcode / QR code</label>
+              <div className="bl-scan-group">
                 <input
                   ref={scanInputRef}
                   id="barcodeInput"
                   type="text"
-                  placeholder="Scan barcode here..."
+                  placeholder="Scan or type the Bale ID"
                   value={scanInput}
                   onChange={(event) => setScanInput(event.target.value)}
                   autoComplete="off"
+                  inputMode={isMobileDevice ? "text" : undefined}
                 />
-                <button type="submit" className="scan-btn">
+                <button type="submit" className="bl-btn bl-btn-primary">
                   Scan
                 </button>
               </div>
             </form>
 
             {isMobileDevice && (
-              <div className="mobile-camera-scanner">
+              <div className="bl-camera">
                 <button
                   type="button"
-                  className="camera-scan-btn"
+                  className="bl-btn bl-btn-camera"
                   disabled={!canUseLiveCamera || (cameraStarting && !cameraRequested)}
                   onClick={() => {
                     if (cameraRequested) {
@@ -1218,114 +1874,130 @@ function Bales() {
                     }
                   }}
                 >
+                  <Camera size={18} aria-hidden="true" />
                   {!canUseLiveCamera
                     ? "Live QR scanning requires HTTPS"
                     : cameraRequested
                       ? cameraStarting
                         ? "Cancel camera"
                         : "Stop camera"
-                      : "Start Live QR Scanner"}
+                      : "Start live QR scanner"}
                 </button>
                 {!canUseLiveCamera && (
-                  <p className="camera-scan-error" role="status">
-                    Camera access requires HTTPS. Plain HTTP, including a LAN IP address, is blocked by mobile browsers. Localhost is allowed only on the same device.
+                  <p className="bl-field-error" role="status">
+                    Camera access requires HTTPS. Plain HTTP, including a LAN IP
+                    address, is blocked by mobile browsers. Localhost is allowed
+                    only on the same device.
                   </p>
                 )}
                 <div
                   id="bale-qr-reader"
-                  className={`bale-qr-reader ${
-                    cameraRequested ? "" : "bale-qr-reader-hidden"
+                  className={`bl-qr-reader ${
+                    cameraRequested ? "" : "bl-qr-reader-hidden"
                   }`}
                   aria-label="Camera QR code scanner"
                 />
                 {cameraError && (
-                  <p className="camera-scan-error" role="alert">
+                  <p className="bl-field-error" role="alert">
                     {cameraError}
                   </p>
                 )}
               </div>
             )}
 
-            {scanMessage && (
-              <p
-                className={`scan-message ${
-                  scanMessage.startsWith("Bale found") ||
-                  scanMessage.startsWith("Order found")
-                    ? "success-message"
-                    : "error-message"
-                }`}
-              >
-                {scanMessage}
-              </p>
-            )}
-
-            <form onSubmit={handleSaveBale} className="bale-form">
-              <div className="form-group">
-                <label htmlFor="baleId">Bale ID</label>
-                <input
-                  id="baleId"
-                  type="text"
-                  name="id"
-                  value={newBale.id}
-                  onChange={handleInputChange}
-                  placeholder="Bale ID"
-                  readOnly={Boolean(receivingOrderId)}
-                  required
-                />
-              </div>
-
-              <div className="form-group">
-                <label htmlFor="supplier">Supplier</label>
-                <select
-                  id="supplier"
-                  name="supplier"
-                  value={String(
-                    newBale.supplierId ||
-                      suppliers.find(
-                        (entry) => entry.name === newBale.supplier
-                      )?.id ||
-                      ""
-                  )}
-                  onChange={handleBaleSupplierChange}
-                  disabled={
-                    Boolean(receivingOrderId) ||
-                    suppliersLoading ||
-                    Boolean(supplierLoadError) ||
-                    suppliers.length === 0
-                  }
-                  required
+            <div aria-live="polite">
+              {scanMessage && (
+                <p
+                  className={`bl-scan-message ${
+                    scanMessage.startsWith("Bale found") ||
+                    scanMessage.startsWith("Order found")
+                      ? "success"
+                      : scanMessage.startsWith("Bale ID not found") ||
+                          scanMessage.startsWith("Please scan")
+                        ? "warn"
+                        : "info"
+                  }`}
                 >
-                  <option value="">
-                    {suppliersLoading
-                      ? "Loading suppliers..."
-                      : supplierLoadError
-                        ? "Unable to load suppliers"
-                        : suppliers.length === 0
-                          ? "No suppliers available"
-                          : "Select a supplier"}
-                  </option>
-                  {suppliers.map((supplier) => (
-                    <option key={supplier.id} value={String(supplier.id)}>
-                      {supplier.name}
+                  {scanMessage}
+                </p>
+              )}
+            </div>
+
+            <form
+              id="bales-receive-form"
+              className="bl-receive-form"
+              onSubmit={handleSaveBale}
+              noValidate
+            >
+              <div className="bl-field-row">
+                <div className="bl-field">
+                  <label htmlFor="baleId">Bale ID</label>
+                  <input
+                    id="baleId"
+                    type="text"
+                    name="id"
+                    value={newBale.id}
+                    onChange={handleInputChange}
+                    placeholder="Bale ID"
+                    readOnly={Boolean(receivingOrderId)}
+                    required
+                  />
+                </div>
+
+                <div className="bl-field">
+                  <label htmlFor="supplier">Supplier</label>
+                  <select
+                    id="supplier"
+                    name="supplier"
+                    value={String(
+                      newBale.supplierId ||
+                        suppliers.find((entry) => entry.name === newBale.supplier)
+                          ?.id ||
+                        ""
+                    )}
+                    onChange={handleBaleSupplierChange}
+                    disabled={
+                      Boolean(receivingOrderId) ||
+                      suppliersLoading ||
+                      Boolean(supplierLoadError) ||
+                      suppliers.length === 0
+                    }
+                    required
+                  >
+                    <option value="">
+                      {receivingOrderId && newBale.supplier
+                        ? newBale.supplier
+                        : suppliersLoading
+                          ? "Loading suppliers..."
+                          : supplierLoadError
+                            ? "Unable to load suppliers"
+                            : suppliers.length === 0
+                              ? "No suppliers available"
+                              : "Select a supplier"}
                     </option>
-                  ))}
-                </select>
-                {supplierLoadError && (
-                  <p className="supplier-load-error" role="alert">
-                    {supplierLoadError}
-                  </p>
-                )}
-                {!suppliersLoading &&
-                  !supplierLoadError &&
-                  suppliers.length === 0 && (
-                    <p className="supplier-load-error">
-                      Add a supplier before creating a bale.
+                    {suppliers.map((supplier) => (
+                      <option key={supplier.id} value={String(supplier.id)}>
+                        {supplier.name}
+                      </option>
+                    ))}
+                  </select>
+                  {supplierLoadError && (
+                    <p className="bl-field-error" role="alert">
+                      {supplierLoadError}
                     </p>
                   )}
+                  {!suppliersLoading &&
+                    !supplierLoadError &&
+                    suppliers.length === 0 && (
+                      <p className="bl-field-error">
+                        Add a supplier before creating a bale.
+                      </p>
+                    )}
+                </div>
               </div>
 
-              <div className="form-row">
-                <div className="form-group">
+              <div className="bl-field-row">
+                <div className="bl-field">
                   <label htmlFor="cost">Cost (₱)</label>
                   <input
                     id="cost"
@@ -1336,14 +2008,15 @@ function Bales() {
                     placeholder="Enter cost"
                     min="0"
                     step="0.01"
+                    inputMode="decimal"
                     readOnly={Boolean(receivingOrderId)}
                     required
                   />
                 </div>
 
-                <div className="form-group">
+                <div className="bl-field">
                   <label htmlFor="stock">
-                    {receivingOrderId ? "Received Stock" : "Stock"}
+                    {receivingOrderId ? "Received stock" : "Stock"}
                   </label>
                   <input
                     id="stock"
@@ -1356,6 +2029,7 @@ function Bales() {
                     }
                     min="0"
                     step="1"
+                    inputMode="numeric"
                     readOnly={Boolean(receivingOrderId)}
                     required
                   />
@@ -1363,8 +2037,8 @@ function Bales() {
               </div>
 
               {!receivingOrderId && (
-                <div className="form-group">
-                  <label htmlFor="selling-price">Selling Price per Unit (₱)</label>
+                <div className="bl-field">
+                  <label htmlFor="selling-price">Selling price per unit (₱)</label>
                   <input
                     id="selling-price"
                     type="number"
@@ -1374,211 +2048,235 @@ function Bales() {
                     placeholder="Enter selling price"
                     min="0"
                     step="0.01"
+                    inputMode="decimal"
                     required
                   />
                 </div>
               )}
 
               {receivingOrderId && (
-                <div className="receive-items">
-                  <h3>Products in this order</h3>
+                <fieldset className="bl-items">
+                  <legend>Products in this order</legend>
                   {receiveItems.map((item, index) => (
-                    <div className="receive-item-row" key={item.lineId}>
-                      <div>
+                    <div className="bl-item-row" key={item.lineId}>
+                      <div className="bl-item-info">
                         <strong>{item.type}</strong>
                         <span>
                           Ordered: {item.orderedQuantity ?? item.quantity}
+                          {item.receivedBefore > 0
+                            ? ` · already received: ${item.receivedBefore}`
+                            : ""}
                         </span>
                       </div>
-                      <label>
-                        Received
+                      <div className="bl-field bl-item-qty">
+                        <label htmlFor={`received-${item.lineId}`}>Received now</label>
                         <input
+                          id={`received-${item.lineId}`}
                           type="number"
                           min="0"
                           step="1"
+                          inputMode="numeric"
                           value={item.receivedQuantity}
                           onChange={(event) =>
                             handleReceiveQuantityChange(index, event.target.value)
                           }
                         />
-                      </label>
+                      </div>
                     </div>
                   ))}
-                </div>
+                </fieldset>
               )}
 
-              <div className="form-group">
-                <label htmlFor="profit">Net Profit (₱)</label>
-                <input
-                  id="profit"
-                  type="number"
-                  value={
-                    calculatedProfit === ""
-                      ? ""
-                      : calculatedProfit.toFixed(2)
-                  }
-                  placeholder={
-                    receivingOrderId
-                      ? "Unable to calculate"
-                      : "Calculated automatically"
-                  }
-                  step="0.01"
-                  readOnly
-                />
-                <p className="order-cost-hint">
-                  A {INVENTORY_DISCOUNT_PERCENT}% discount applies to inventory
-                  that is at least {INVENTORY_DISCOUNT_AGE_DAYS} days old.
-                </p>
-              </div>
+              <div className="bl-field-row">
+                <div className="bl-field">
+                  <label htmlFor="profit">Net profit (₱)</label>
+                  <input
+                    id="profit"
+                    type="number"
+                    value={
+                      calculatedProfit === "" ? "" : calculatedProfit.toFixed(2)
+                    }
+                    placeholder={
+                      receivingOrderId
+                        ? "Unable to calculate"
+                        : "Calculated automatically"
+                    }
+                    step="0.01"
+                    readOnly
+                    aria-describedby="bales-profit-hint"
+                  />
+                </div>
 
-              <div className="form-group">
-                <label htmlFor="date">
-                  {receivingOrderId ? "Received Date" : "Date"}
-                </label>
-                <input
-                  id="date"
-                  type="date"
-                  name="date"
-                  value={newBale.date}
-                  onChange={handleInputChange}
-                  required
-                />
+                <div className="bl-field">
+                  <label htmlFor="date">
+                    {receivingOrderId ? "Received date" : "Date"}
+                  </label>
+                  <input
+                    id="date"
+                    type="date"
+                    name="date"
+                    value={newBale.date}
+                    onChange={handleInputChange}
+                    required
+                  />
+                </div>
               </div>
+              <p className="bl-hint" id="bales-profit-hint">
+                A {INVENTORY_DISCOUNT_PERCENT}% discount applies to inventory that
+                is at least {INVENTORY_DISCOUNT_AGE_DAYS} days old.
+              </p>
 
-              <div className="modal-actions">
-                <button
-                  type="button"
-                  className="cancel-btn"
-                  onClick={handleCloseAdd}
+              {receiveError && (
+                <p
+                  ref={receiveErrorRef}
+                  className="bl-form-error"
+                  role="alert"
                 >
-                  Cancel
-                </button>
-                <button type="submit" className="save-btn">
-                  {receivingOrderId
-                    ? "Confirm Receipt"
-                    : editingId !== null
-                      ? "Update Bale"
-                      : "Save Bale"}
-                </button>
-              </div>
+                  <AlertTriangle size={16} aria-hidden="true" />
+                  <span>{receiveError}</span>
+                </p>
+              )}
             </form>
           </div>
-        </div>
+
+          <div className="bl-modal-actions">
+            <button
+              type="button"
+              className="bl-btn bl-btn-secondary"
+              onClick={handleCloseAdd}
+              disabled={receiveSaving}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              form="bales-receive-form"
+              className="bl-btn bl-btn-primary"
+              disabled={receiveSaving}
+            >
+              {receivingOrderId
+                ? "Confirm receipt"
+                : editingId !== null
+                  ? "Update bale"
+                  : "Save bale"}
+            </button>
+          </div>
+        </BalesDialog>
       )}
 
+      {/* Order dialog */}
       {showOrderModal && (
-        <div className="bale-modal-overlay" onClick={handleCloseOrder}>
-          <div
-            className="bale-modal order-modal"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="order-bale-title"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <div className="modal-header">
-              <div>
-                <h2 id="order-bale-title">Order a Bale</h2>
-                <p>Add product lines, then print its barcode and QR label.</p>
-              </div>
-              <button
-                className="close-modal-btn"
-                onClick={handleCloseOrder}
-                type="button"
-                aria-label="Close order form"
-              >
-                &times;
-              </button>
-            </div>
+        <BalesDialog
+          labelId="bales-order-title"
+          descId="bales-order-desc"
+          canDismiss={!isOrderDirty}
+          onClose={handleCloseOrder}
+          returnFocusRef={triggerRef}
+          fallbackFocusRef={titleRef}
+          dialogClassName="bl-modal-xwide"
+        >
+          <DialogHeader
+            titleId="bales-order-title"
+            descId="bales-order-desc"
+            title="Order a Bale"
+            description="Add product lines, then print its barcode and QR label."
+            onClose={handleCloseOrder}
+          />
 
-            <form onSubmit={handleSaveOrder}>
-              <div className="form-group">
-                <label htmlFor="order-supplier">Supplier</label>
-                <select
-                  id="order-supplier"
-                  name="supplier"
-                  value={String(orderForm.supplierId || "")}
-                  onChange={handleOrderSupplierChange}
-                  disabled={
-                    suppliersLoading ||
-                    Boolean(supplierLoadError) ||
-                    suppliers.length === 0
-                  }
-                  required
-                >
-                  <option value="">
-                    {suppliersLoading
-                      ? "Loading suppliers..."
-                      : supplierLoadError
-                        ? "Unable to load suppliers"
-                        : suppliers.length === 0
-                          ? "No suppliers available"
-                          : "Select a supplier"}
-                  </option>
-                  {suppliers.map((supplier) => (
-                    <option key={supplier.id} value={String(supplier.id)}>
-                      {supplier.name}
+          <div className="bl-modal-body">
+            <form id="bales-order-form" onSubmit={handleSaveOrder} noValidate>
+              <div className="bl-field-row">
+                <div className="bl-field">
+                  <label htmlFor="order-supplier">
+                    Supplier <span aria-hidden="true">*</span>
+                  </label>
+                  <select
+                    id="order-supplier"
+                    name="supplier"
+                    data-autofocus
+                    value={String(orderForm.supplierId || "")}
+                    onChange={handleOrderSupplierChange}
+                    disabled={
+                      suppliersLoading ||
+                      Boolean(supplierLoadError) ||
+                      suppliers.length === 0
+                    }
+                    required
+                  >
+                    <option value="">
+                      {suppliersLoading
+                        ? "Loading suppliers..."
+                        : supplierLoadError
+                          ? "Unable to load suppliers"
+                          : suppliers.length === 0
+                            ? "No suppliers available"
+                            : "Select a supplier"}
                     </option>
-                  ))}
-                </select>
-                {supplierLoadError && (
-                  <p className="supplier-load-error" role="alert">
-                    {supplierLoadError}
-                  </p>
-                )}
-                {!suppliersLoading &&
-                  !supplierLoadError &&
-                  suppliers.length === 0 && (
-                    <p className="supplier-load-error">
-                      Add a supplier before creating a bale order.
+                    {suppliers.map((supplier) => (
+                      <option key={supplier.id} value={String(supplier.id)}>
+                        {supplier.name}
+                      </option>
+                    ))}
+                  </select>
+                  {supplierLoadError && (
+                    <p className="bl-field-error" role="alert">
+                      {supplierLoadError}
                     </p>
                   )}
+                  {!suppliersLoading &&
+                    !supplierLoadError &&
+                    suppliers.length === 0 && (
+                      <p className="bl-field-error">
+                        Add a supplier before creating a bale order.
+                      </p>
+                    )}
+                </div>
+
+                <div className="bl-field">
+                  <label htmlFor="order-cost">Order cost (₱)</label>
+                  <input
+                    id="order-cost"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={orderCost.toFixed(2)}
+                    readOnly
+                    aria-describedby="bales-order-cost-hint"
+                  />
+                  <p className="bl-hint" id="bales-order-cost-hint">
+                    Calculated from each product’s quantity × unit cost.
+                  </p>
+                </div>
               </div>
 
-              <div className="form-group">
-                <label htmlFor="order-cost">Order Cost (₱)</label>
-                <input
-                  id="order-cost"
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  value={orderCost.toFixed(2)}
-                  readOnly
-                />
-                <p className="order-cost-hint">
-                  Calculated from each product's quantity × unit price.
-                </p>
-              </div>
-
-              <div className="order-items-heading">
+              <div className="bl-subhead">
                 <h3>Products in this bale</h3>
                 <button
                   type="button"
-                  className="add-order-item-btn"
+                  className="bl-btn bl-btn-secondary bl-btn-small"
                   onClick={handleAddOrderItem}
                 >
-                  + Add Product
+                  <Plus size={16} aria-hidden="true" />
+                  Add product
                 </button>
               </div>
 
               {orderForm.items.length === 0 && (
-                <p className="no-order-items">
+                <p className="bl-empty-lines">
                   Add one or more products to this bale order.
                 </p>
               )}
 
-              <div className="order-items-list">
+              <div className="bl-order-lines">
                 {orderForm.items.map((item, index) => (
-                  <div className="order-line" key={item.key}>
-                    <label className="order-product-field">
-                      Product
+                  <div className="bl-order-line" key={item.key}>
+                    <div className="bl-field bl-line-product">
+                      <label htmlFor={`order-product-${item.key}`}>Product</label>
                       <select
+                        id={`order-product-${item.key}`}
                         value={item.productId}
                         onChange={(event) =>
-                          handleOrderItemChange(
-                            index,
-                            "productId",
-                            event.target.value
-                          )
+                          handleOrderItemChange(index, "productId", event.target.value)
                         }
                       >
                         {catalogProducts.map((product) => (
@@ -1588,149 +2286,367 @@ function Bales() {
                           </option>
                         ))}
                       </select>
-                    </label>
+                    </div>
 
-                    <label>
-                      Quantity
+                    <div className="bl-field">
+                      <label htmlFor={`order-qty-${item.key}`}>Quantity</label>
                       <input
+                        id={`order-qty-${item.key}`}
                         type="number"
                         min="1"
                         step="1"
+                        inputMode="numeric"
                         value={item.quantity}
                         onChange={(event) =>
-                          handleOrderItemChange(
-                            index,
-                            "quantity",
-                            event.target.value
-                          )
+                          handleOrderItemChange(index, "quantity", event.target.value)
                         }
                         required
                       />
-                    </label>
+                    </div>
 
-                    <label>
-                      Unit Cost (₱)
+                    <div className="bl-field">
+                      <label htmlFor={`order-price-${item.key}`}>Unit cost (₱)</label>
                       <input
+                        id={`order-price-${item.key}`}
                         type="number"
                         min="0"
                         step="0.01"
+                        inputMode="decimal"
                         value={item.price}
                         onChange={(event) =>
-                          handleOrderItemChange(
-                            index,
-                            "price",
-                            event.target.value
-                          )
+                          handleOrderItemChange(index, "price", event.target.value)
                         }
                         required
                       />
-                    </label>
+                    </div>
 
-                    <button
-                      type="button"
-                      className="remove-order-item-btn"
-                      onClick={() => handleRemoveOrderItem(index)}
-                      aria-label={`Remove product line ${index + 1}`}
-                    >
-                      Remove
-                    </button>
+                    <div className="bl-line-end">
+                      <span className="bl-line-total">
+                        {formatPeso(
+                          toNumber(item.quantity) * toNumber(item.price)
+                        )}
+                      </span>
+                      <button
+                        type="button"
+                        className="bl-btn bl-btn-danger-soft bl-btn-small"
+                        onClick={() => handleRemoveOrderItem(index)}
+                        aria-label={`Remove product line ${index + 1}`}
+                      >
+                        <Trash2 size={16} aria-hidden="true" />
+                        Remove
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>
 
               {orderError && (
-                <p className="order-error" role="alert">
-                  {orderError}
+                <p className="bl-form-error" role="alert">
+                  <AlertTriangle size={16} aria-hidden="true" />
+                  <span>{orderError}</span>
                 </p>
               )}
-
-              <div className="modal-actions">
-                <button
-                  type="button"
-                  className="cancel-btn"
-                  onClick={handleCloseOrder}
-                >
-                  Cancel
-                </button>
-                <button type="submit" className="save-btn">
-                  Save Order &amp; Generate Codes
-                </button>
-              </div>
             </form>
           </div>
-        </div>
+
+          <div className="bl-modal-actions">
+            <button
+              type="button"
+              className="bl-btn bl-btn-secondary"
+              onClick={handleCloseOrder}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              form="bales-order-form"
+              className="bl-btn bl-btn-primary"
+            >
+              Save order &amp; generate codes
+            </button>
+          </div>
+        </BalesDialog>
       )}
 
+      {/* Label dialog. Class names starting with "bale-label" drive the print stylesheet. */}
       {labelBale && (
-        <div
-          className="bale-label-overlay"
-          onClick={() => setLabelBale(null)}
+        <BalesDialog
+          labelId="bale-label-title"
+          onClose={() => setLabelBale(null)}
+          returnFocusRef={triggerRef}
+          fallbackFocusRef={titleRef}
+          overlayClassName="bale-label-overlay"
+          dialogClassName="bl-label-modal bale-label-modal"
         >
-          <div
-            className="bale-label-modal"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="bale-label-title"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <h2 id="bale-label-title">Bale Order Label</h2>
-            <div className="bale-label-print-area">
-              <h3>{labelBale.id}</h3>
-              <p>Supplier: {labelBale.supplier}</p>
-              <p>Order date: {labelBale.orderDate}</p>
-              <div className="bale-label-codes">
-                <div className="bale-barcode-code">
-                  {labelBarcode ? (
-                    <img
-                      src={labelBarcode}
-                      alt={`Barcode for bale ${labelBale.id}`}
-                    />
-                  ) : (
-                    <span>Generating barcode...</span>
-                  )}
-                </div>
-                <div className="bale-qr-code">
-                  {labelQr ? (
-                    <img
-                      src={labelQr}
-                      alt={`QR code for bale ${labelBale.id}`}
-                    />
-                  ) : (
-                    <span>Generating QR code...</span>
-                  )}
-                </div>
+          <DialogHeader
+            titleId="bale-label-title"
+            title="Bale Order Label"
+            description=""
+            onClose={() => setLabelBale(null)}
+          />
+          <div className="bale-label-print-area">
+            <h3>{labelBale.id}</h3>
+            <p>Supplier: {labelBale.supplier}</p>
+            <p>Order date: {labelBale.orderDate}</p>
+            <div className="bale-label-codes">
+              <div className="bale-barcode-code">
+                {labelBarcode ? (
+                  <img src={labelBarcode} alt={`Barcode for bale ${labelBale.id}`} />
+                ) : (
+                  <span>Generating barcode...</span>
+                )}
               </div>
-              <p className="bale-label-hint">
-                Scan either code when receiving to retrieve this order.
-              </p>
-              <ul>
-                {labelBale.items.map((item) => (
-                  <li key={item.lineId}>
-                    {item.type} — {item.orderedQuantity} units
-                  </li>
-                ))}
-              </ul>
+              <div className="bale-qr-code">
+                {labelQr ? (
+                  <img src={labelQr} alt={`QR code for bale ${labelBale.id}`} />
+                ) : (
+                  <span>Generating QR code...</span>
+                )}
+              </div>
             </div>
-            {labelError && <p className="label-error">{labelError}</p>}
-            <div className="label-actions">
-              <button
-                type="button"
-                className="cancel-btn"
-                onClick={() => setLabelBale(null)}
-              >
-                Close
-              </button>
-              <button
-                type="button"
-                className="save-btn"
-                onClick={() => window.print()}
-                disabled={!labelBarcode || !labelQr}
-              >
-                Print Label
-              </button>
-            </div>
+            <p className="bale-label-hint">
+              Scan either code when receiving to retrieve this order.
+            </p>
+            <ul>
+              {labelBale.items.map((item) => (
+                <li key={item.lineId}>
+                  {item.type} — {item.orderedQuantity} units
+                </li>
+              ))}
+            </ul>
           </div>
-        </div>
+          {labelError && (
+            <p className="bl-form-error bl-label-error" role="alert">
+              <AlertTriangle size={16} aria-hidden="true" />
+              <span>{labelError}</span>
+            </p>
+          )}
+          <div className="bl-modal-actions label-actions">
+            <button
+              type="button"
+              className="bl-btn bl-btn-secondary"
+              onClick={() => setLabelBale(null)}
+            >
+              Close
+            </button>
+            <button
+              type="button"
+              className="bl-btn bl-btn-primary"
+              data-autofocus
+              onClick={() => window.print()}
+              disabled={!labelBarcode || !labelQr}
+            >
+              <Printer size={18} aria-hidden="true" />
+              Print label
+            </button>
+          </div>
+        </BalesDialog>
+      )}
+
+      {/* View dialog */}
+      {viewBale && (
+        <BalesDialog
+          labelId="bales-view-title"
+          onClose={() => setViewBale(null)}
+          returnFocusRef={triggerRef}
+          fallbackFocusRef={titleRef}
+          dialogClassName="bl-modal-wide"
+        >
+          <DialogHeader
+            titleId="bales-view-title"
+            title="Bale Details"
+            description=""
+            onClose={() => setViewBale(null)}
+          />
+          <div className="bl-modal-body">
+            <dl className="bl-details">
+              <div>
+                <dt>Bale ID</dt>
+                <dd>{viewBale.id}</dd>
+              </div>
+              <div>
+                <dt>Supplier</dt>
+                <dd>{text(viewBale.supplier) || "—"}</dd>
+              </div>
+              {isAdmin && (
+                <div>
+                  <dt>Cost</dt>
+                  <dd>{formatPeso(viewBale.cost)}</dd>
+                </div>
+              )}
+              <div>
+                <dt>Stock</dt>
+                <dd>{getDisplayStock(viewBale)}</dd>
+              </div>
+              {isAdmin && (
+                <div>
+                  <dt>Net profit</dt>
+                  <dd>
+                    {viewBale.received === false ? "—" : formatPeso(viewBale.profit)}
+                  </dd>
+                </div>
+              )}
+              <div>
+                <dt>{viewBale.received === false ? "Order date" : "Date"}</dt>
+                <dd>{getDisplayDate(viewBale) || "Not available"}</dd>
+              </div>
+              <div>
+                <dt>Status</dt>
+                <dd>
+                  <StatusPill status={getBaleStatus(viewBale)} />
+                </dd>
+              </div>
+            </dl>
+
+            {(viewBale.items || []).length > 0 && (
+              <>
+                <h3 className="bl-view-heading">Products</h3>
+                <ul className="bl-view-items">
+                  {viewBale.items.map((item, index) => (
+                    <li key={item.lineId || index}>
+                      <span className="bl-view-item-name">
+                        {text(item.type) || "Item"}
+                        {item.category ? (
+                          <small> · {text(item.category)}</small>
+                        ) : null}
+                      </span>
+                      <span className="bl-view-item-qty">
+                        {viewBale.received === false
+                          ? `${orderedQuantityOf(item)} ordered`
+                          : `${toNumber(item.receivedQuantity ?? orderedQuantityOf(item))} of ${orderedQuantityOf(item)} received`}
+                        {isAdmin && item.price !== undefined && item.price !== ""
+                          ? ` · ${formatPeso(item.price)} each`
+                          : ""}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </div>
+          <div className="bl-modal-actions">
+            <button
+              type="button"
+              className="bl-btn bl-btn-secondary"
+              data-autofocus
+              onClick={() => setViewBale(null)}
+            >
+              Close
+            </button>
+          </div>
+        </BalesDialog>
+      )}
+
+      {/* Edit stock dialog */}
+      {stockBale && (
+        <BalesDialog
+          labelId="bales-stock-title"
+          descId="bales-stock-desc"
+          canDismiss={!isStockDirty}
+          onClose={() => setStockBale(null)}
+          returnFocusRef={triggerRef}
+          fallbackFocusRef={titleRef}
+        >
+          <form className="bl-modal-form" onSubmit={handleSaveStock} noValidate>
+            <DialogHeader
+              titleId="bales-stock-title"
+              descId="bales-stock-desc"
+              title="Edit Stock"
+              description={`Set the stock quantity for ${stockBale.id}.`}
+              onClose={() => setStockBale(null)}
+            />
+            <div className="bl-modal-body">
+              <div className="bl-field">
+                <label htmlFor="bales-stock-input">New stock quantity</label>
+                <input
+                  id="bales-stock-input"
+                  data-autofocus
+                  type="number"
+                  min="0"
+                  step="1"
+                  inputMode="numeric"
+                  value={stockValue}
+                  aria-invalid={stockError ? "true" : undefined}
+                  aria-describedby={stockError ? "bales-stock-error" : undefined}
+                  onChange={(event) => {
+                    setStockValue(event.target.value);
+                    setStockError("");
+                  }}
+                />
+                {stockError && (
+                  <p className="bl-field-error" id="bales-stock-error" role="alert">
+                    {stockError}
+                  </p>
+                )}
+              </div>
+            </div>
+            <div className="bl-modal-actions">
+              <button
+                type="button"
+                className="bl-btn bl-btn-secondary"
+                onClick={() => setStockBale(null)}
+              >
+                Cancel
+              </button>
+              <button type="submit" className="bl-btn bl-btn-primary">
+                Save stock
+              </button>
+            </div>
+          </form>
+        </BalesDialog>
+      )}
+
+      {/* Delete confirmation */}
+      {deleteBale && (
+        <BalesDialog
+          role="alertdialog"
+          labelId="bales-delete-title"
+          descId="bales-delete-desc"
+          onClose={() => setDeleteBale(null)}
+          returnFocusRef={triggerRef}
+          fallbackFocusRef={titleRef}
+        >
+          <DialogHeader
+            titleId="bales-delete-title"
+            title="Delete this bale?"
+            description=""
+            onClose={() => setDeleteBale(null)}
+          />
+          <div className="bl-modal-body">
+            <p className="bl-delete-text" id="bales-delete-desc">
+              Bale <strong>{deleteBale.id}</strong>
+              {deleteBale.supplier ? ` from ${deleteBale.supplier}` : ""} will be
+              removed from the list. This can’t be undone.
+            </p>
+            {deleteBale.received !== false && (
+              <p className="bl-warning">
+                <AlertTriangle size={16} aria-hidden="true" />
+                <span>
+                  This bale has already been received. Check your product stock
+                  after deleting it.
+                </span>
+              </p>
+            )}
+          </div>
+          <div className="bl-modal-actions">
+            <button
+              type="button"
+              className="bl-btn bl-btn-secondary"
+              data-autofocus
+              onClick={() => setDeleteBale(null)}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="bl-btn bl-btn-danger"
+              onClick={handleConfirmDelete}
+            >
+              <Trash2 size={18} aria-hidden="true" />
+              Delete bale
+            </button>
+          </div>
+        </BalesDialog>
       )}
     </div>
   );

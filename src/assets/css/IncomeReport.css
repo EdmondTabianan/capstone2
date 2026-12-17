@@ -1,543 +1,762 @@
+/* =========================================================
+   INCOME REPORT PAGE  (all classes prefixed ir-, root .income-report-page)
+   1 Tokens/base · 2 Title · 3 Buttons · 4 Summary · 5 Panels
+   6 Chart · 7 Statement · 8 Side panels · 9 States · 10 Responsive · 11 Print
+   ========================================================= */
 
 .income-report-page {
+  --ir-brand: #4d70e5;
+  --ir-brand-strong: #3b5bd0;
+  --ir-brand-strong-hover: #2f4cb5;
+  --ir-brand-soft: #eef2ff;
+  --ir-bg: #f3f4f9;
+  --ir-surface: #fff;
+  --ir-surface-alt: #f8f9fc;
+  --ir-text: #1f2a3d;
+  --ir-text-body: #354052;
+  --ir-muted: #5a6a80;
+  --ir-border: #dde3ec;
+  --ir-border-soft: #e9edf3;
+  --ir-border-input: #c3cddc;
+  --ir-ok-text: #0a6a4c;
+  --ir-bad-text: #b3261e;
+  --ir-bad-bg: #ffe1df;
+  --ir-warn-text: #8a5300;
+  --ir-focus: rgba(77, 112, 229, 0.55);
+  --ir-radius-sm: 8px;
+  --ir-radius: 12px;
+  --ir-shadow: 0 3px 10px rgba(15, 23, 42, 0.07);
+  --ir-touch: 44px;
+
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
   min-height: 100vh;
-  background: #f0f1f7;
+  min-height: 100dvh;
+  background: var(--ir-bg);
+  color: var(--ir-text-body);
   font-family: Arial, sans-serif;
-  color: #354052;
 }
 
-.income-report-header {
-  background: #fff;
-  padding: 20px 35px;
+.income-report-page *,
+.income-report-page *::before,
+.income-report-page *::after {
+  box-sizing: border-box;
+}
+
+.income-report-page :focus-visible {
+  outline: 3px solid var(--ir-focus);
+  outline-offset: 2px;
+}
+
+.ir-content {
+  min-width: 0;
+  padding: 24px;
+  /* Layouts switch on the room the page really has (the sidebar takes some). */
+  container: report / inline-size;
+}
+
+/* ---------- 2. Title ---------- */
+
+.ir-title-row {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
-  border-bottom: 1px solid #e5e7eb;
+  gap: 16px;
+  margin-bottom: 24px;
 }
 
-.income-report-header h1 {
-  color: #4d75e8;
-  font-size: 23px;
-  margin: 0;
-  font-weight: 600;
+.ir-title-text {
+  min-width: 0;
 }
 
-.income-header-actions {
-  display: flex;
-  align-items: center;
-  gap: 15px;
-}
-
-.income-header-actions select {
-  padding: 10px 15px;
-  border: 1px solid #e1e5ec;
-  border-radius: 8px;
-  background: white;
-  color: #586174;
-}
-
-.header-action {
-  background: white;
-  border: none;
-  color: #4d75e8;
-  padding: 10px;
-  cursor: pointer;
-}
-
-.income-report-content {
-  padding: 25px;
-}
-
-/* Summary Cards */
-
-.income-summary-grid {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 20px;
-  margin-bottom: 25px;
-}
-
-.income-summary-card {
-  background: #fff;
-  border-radius: 13px;
-  padding: 23px 25px;
-  min-height: 138px;
-  border-top: 4px solid;
-  box-shadow: 0 3px 8px rgba(0,0,0,.07);
-}
-
-.blue-border { border-color: #4d75e8; }
-.red-border { border-color: #ef493f; }
-.green-border { border-color: #12c78a; }
-.yellow-border { border-color: #f7c43b; }
-
-.summary-label {
-  color: #718096;
-  font-size: 13px;
-  margin-bottom: 8px;
-}
-
-.summary-value {
-  font-size: 29px;
+.ir-title-text h1 {
+  margin: 0 0 4px;
+  color: var(--ir-brand-strong);
+  font-size: 26px;
   font-weight: 700;
-  color: #53657f;
+  line-height: 1.2;
 }
 
-.summary-growth {
-  display: block;
-  margin-top: 8px;
-  font-size: 13px;
-}
-
-.green-text { color: #00bd82; }
-.red-text { color: #ef493f; }
-
-/* General Panels */
-
-.income-panel,
-.income-chart-panel {
-  background: #fff;
-  border-radius: 13px;
-  box-shadow: 0 3px 8px rgba(0,0,0,.07);
-  overflow: hidden;
-}
-
-.income-chart-panel {
-  margin-bottom: 25px;
-}
-
-.income-chart-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 20px 25px;
-  border-bottom: 1px solid #e5eaf0;
-  gap: 20px;
-}
-
-.income-chart-header h3,
-.income-panel-header h3 {
+.ir-title-text p {
   margin: 0;
-  font-size: 17px;
-  font-weight: 600;
-  color: #46546b;
+  color: var(--ir-muted);
+  font-size: 14px;
 }
 
-.chart-controls {
+.ir-title-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 20px;
+  justify-content: flex-end;
+  gap: 12px;
 }
 
-.chart-tabs {
+.ir-btn-group {
   display: flex;
-  background: #f5f7fb;
-  padding: 4px;
-  border-radius: 9px;
+  gap: 8px;
 }
 
-.chart-tabs button {
-  border: none;
-  padding: 10px 17px;
-  border-radius: 7px;
-  background: transparent;
-  color: #65748b;
+.ir-select {
+  min-height: var(--ir-touch);
+  padding: 10px 12px;
+  border: 1px solid var(--ir-border-input);
+  border-radius: var(--ir-radius-sm);
+  background: var(--ir-surface);
+  color: var(--ir-text);
+  font: inherit;
+  font-size: 14px;
+}
+
+.ir-select:focus {
+  border-color: var(--ir-brand-strong);
+}
+
+/* ---------- 3. Buttons ---------- */
+
+.ir-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: var(--ir-touch);
+  padding: 10px 16px;
+  border: 1px solid transparent;
+  border-radius: var(--ir-radius-sm);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
   cursor: pointer;
+  transition: background-color 150ms ease;
 }
 
-.chart-tabs button.active {
-  background: #4d75e8;
+.ir-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.ir-btn-primary {
+  background: var(--ir-brand-strong);
   color: #fff;
-  box-shadow: 0 2px 5px rgba(0,0,0,.15);
 }
 
-.chart-legend {
+.ir-btn-primary:hover:not(:disabled) {
+  background: var(--ir-brand-strong-hover);
+}
+
+.ir-btn-secondary {
+  border-color: var(--ir-border-input);
+  background: var(--ir-surface);
+  color: var(--ir-text-body);
+}
+
+.ir-btn-secondary:hover:not(:disabled) {
+  background: var(--ir-surface-alt);
+}
+
+/* ---------- 4. Summary ---------- */
+
+.ir-summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.ir-card {
   display: flex;
-  gap: 17px;
-  font-size: 13px;
-  color: #718096;
+  min-width: 0;
+  min-height: 104px;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  padding: 16px 20px;
+  border: 1px solid var(--ir-border-soft);
+  border-top: 4px solid var(--ir-brand);
+  border-radius: var(--ir-radius);
+  background: var(--ir-surface);
+  box-shadow: var(--ir-shadow);
 }
 
-.chart-legend span {
+.ir-card-expenses {
+  border-top-color: #e0483f;
+}
+
+.ir-card-profit {
+  border-top-color: #12a874;
+}
+
+.ir-card-margin {
+  border-top-color: #e0a100;
+}
+
+.ir-card-label {
+  color: var(--ir-muted);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.ir-card-value {
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.ir-card-income .ir-card-value {
+  color: var(--ir-brand-strong);
+}
+
+.ir-card-expenses .ir-card-value {
+  color: var(--ir-bad-text);
+}
+
+.ir-card-profit .ir-card-value {
+  color: var(--ir-ok-text);
+}
+
+.ir-card-profit.negative .ir-card-value {
+  color: var(--ir-bad-text);
+}
+
+.ir-card-margin .ir-card-value {
+  color: var(--ir-warn-text);
+}
+
+/* ---------- 5. Panels ---------- */
+
+.ir-panel {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--ir-border-soft);
+  border-radius: var(--ir-radius);
+  background: var(--ir-surface);
+  box-shadow: var(--ir-shadow);
+}
+
+.ir-panel-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 24px;
+  border-bottom: 1px solid var(--ir-border-soft);
+}
+
+.ir-panel-header h2 {
+  margin: 0;
+  color: var(--ir-text);
+  font-size: 17px;
+}
+
+.ir-chip {
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: var(--ir-brand-soft);
+  color: var(--ir-brand-strong);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.ir-note {
+  margin: 0;
+  padding: 0 24px 16px;
+  color: var(--ir-muted);
+  font-size: 13px;
+}
+
+/* ---------- 6. Chart ---------- */
+
+.ir-chart-panel {
+  margin-bottom: 24px;
+}
+
+.ir-chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  color: var(--ir-muted);
+  font-size: 13px;
+  list-style: none;
+}
+
+.ir-chart-legend li {
   display: flex;
   align-items: center;
   gap: 6px;
 }
 
-.chart-legend i,
-.donut-legend i {
+.ir-chart-legend i {
   display: inline-block;
   width: 12px;
   height: 12px;
   border-radius: 3px;
 }
 
-.legend-income { background: #4d75e8; }
-.legend-expenses { background: #ef493f; }
-.legend-profit { background: #12c78a; }
+.ir-key-income,
+.ir-bar-income {
+  background: #3b5bd0;
+}
 
-/* Bar Chart */
+.ir-key-expenses,
+.ir-bar-expenses {
+  background: #e0483f;
+}
 
-.income-bar-chart {
+.ir-key-profit,
+.ir-bar-profit {
+  background: #12a874;
+}
+
+.ir-chart-scroll {
+  overflow-x: auto;
+  padding: 24px 24px 8px;
+}
+
+.ir-chart {
   display: flex;
   height: 300px;
-  padding: 25px 25px 35px;
-  box-sizing: border-box;
-  overflow: hidden;
 }
 
-.chart-y-axis {
-  width: 65px;
+.ir-y-axis {
   display: flex;
+  width: 64px;
+  flex: 0 0 auto;
   flex-direction: column;
   justify-content: space-between;
-  text-align: right;
-  padding-right: 10px;
+  padding: 0 10px 56px 0;
+  color: var(--ir-muted);
   font-size: 12px;
-  color: #7b8491;
-  flex-shrink: 0;
-  box-sizing: border-box;
+  text-align: right;
 }
 
-.chart-main {
-  flex: 1;
-  min-width: 0;
-  min-height: 0;
-  height: 100%;
+.ir-plot {
   position: relative;
-  border-bottom: 1px solid #cbd2dc;
-  box-sizing: border-box;
+  min-width: 0;
+  flex: 1;
 }
 
-.chart-grid-lines {
+.ir-grid-lines {
   position: absolute;
-  inset: 0;
+  inset: 0 0 56px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   pointer-events: none;
 }
 
-.chart-grid-lines div {
-  border-top: 1px solid #e1e5eb;
+.ir-grid-lines div {
   width: 100%;
+  border-top: 1px solid #e1e5eb;
 }
 
-.chart-columns {
+.ir-columns {
   position: absolute;
   inset: 0;
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
-.chart-column-group {
+.ir-column {
   display: flex;
+  min-width: 0;
   flex-direction: column;
   align-items: center;
-  justify-content: flex-end;
-  min-width: 0;
-  position: relative;
-  border-left: 1px solid #e5e7eb;
 }
 
-.chart-bars {
-  height: 100%;
-  max-height: 100%;
-  width: 75%;
+.ir-bars {
   display: flex;
+  width: 100%;
+  height: calc(100% - 56px);
   align-items: flex-end;
   justify-content: center;
-  gap: 7px;
-  padding-bottom: 0;
-  box-sizing: border-box;
-  min-height: 0;
+  gap: 4px;
+  border-bottom: 1px solid #cbd2dc;
 }
 
-.chart-bar {
-  width: 27%;
-  max-height: 100%;
-  border-radius: 6px 6px 0 0;
-  transition: height .3s ease;
-  z-index: 1;
+.ir-bar {
+  width: 22%;
+  max-width: 28px;
   min-height: 2px;
-  flex-shrink: 0;
+  border-radius: 5px 5px 0 0;
+  transition: height 300ms ease;
 }
 
-.income-bar { background: #4d75e8; }
-.expenses-bar { background: #ef493f; }
-.profit-bar { background: #12c78a; }
-
-.chart-x-label {
-  position: absolute;
-  bottom: -25px;
-  left: 50%;
-  transform: translateX(-50%);
-  white-space: nowrap;
-  font-size: 12px;
-  color: #6b7280;
-}
-
-/* Year Chart Adjustments */
-
-.chart-columns.year-view {
-  grid-template-columns: repeat(12, minmax(0, 1fr));
-}
-
-.chart-columns.year-view .chart-column-group {
+.ir-x-label {
+  display: -webkit-box;
+  width: 100%;
+  max-height: 2.6em;
+  margin-top: 8px;
+  padding: 0 4px;
   overflow: hidden;
+  color: var(--ir-muted);
+  font-size: 12px;
+  line-height: 1.3;
+  text-align: center;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
-.chart-columns.year-view .chart-bars {
-  width: 90%;
-  gap: 2px;
-}
+/* ---------- 7. Statement ---------- */
 
-.chart-columns.year-view .chart-bar {
-  width: 30%;
-}
-
-/* Details Layout */
-
-.income-details-grid {
+.ir-details {
   display: grid;
-  grid-template-columns: 1.45fr 1fr;
-  gap: 25px;
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  gap: 24px;
   align-items: start;
 }
 
-.income-panel-header {
-  padding: 20px 25px;
-  border-bottom: 1px solid #e5eaf0;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
+.ir-statement-body {
+  padding: 20px 24px 24px;
 }
 
-.statement-date {
-  font-size: 12px;
-  color: #8290a5;
-  background: #f5f7fb;
-  padding: 7px 13px;
-  border-radius: 20px;
-}
-
-.statement-content {
-  padding: 20px 25px;
-}
-
-.statement-content h4 {
-  font-size: 15px;
-  font-weight: 600;
-  padding-bottom: 10px;
-  margin: 0 0 10px;
+.ir-statement-title {
+  margin: 0 0 8px;
+  padding-bottom: 8px;
   border-bottom: 2px solid;
+  font-size: 15px;
 }
 
-.statement-income-title {
-  color: #4d75e8;
-  border-color: #4d75e8 !important;
+.ir-income-title {
+  border-color: var(--ir-brand-strong);
+  color: var(--ir-brand-strong);
 }
 
-.statement-expense-title {
-  color: #ef493f;
-  border-color: #ef493f !important;
-  margin-top: 30px !important;
+.ir-expense-title {
+  margin-top: 28px;
+  border-color: var(--ir-bad-text);
+  color: var(--ir-bad-text);
 }
 
-.statement-row {
+.ir-row {
   display: flex;
+  align-items: baseline;
   justify-content: space-between;
-  align-items: center;
+  gap: 16px;
   padding: 10px 0;
   font-size: 14px;
 }
 
-.statement-row span {
-  color: #58677e;
+.ir-row > span {
+  min-width: 0;
+  color: var(--ir-text-body);
+  overflow-wrap: anywhere;
 }
 
-.statement-row strong {
-  font-weight: 600;
+.ir-row strong {
+  flex: 0 0 auto;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 
-.total-row {
-  border-top: 1px solid #e2e8f0;
-  padding-top: 15px;
-  margin-top: 5px;
+.ir-total {
+  margin-top: 4px;
+  border-top: 1px solid var(--ir-border);
   font-size: 15px;
 }
 
-.net-profit-banner {
-  margin-top: 25px;
-  padding: 20px;
-  border-radius: 9px;
-  background: linear-gradient(100deg, #6279ec, #7846a8);
-  color: #fff;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 15px;
+.ir-positive {
+  color: var(--ir-ok-text);
 }
 
-.net-profit-banner span {
+.ir-negative {
+  color: var(--ir-bad-text);
+}
+
+.ir-net-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-top: 24px;
+  padding: 18px 20px;
+  border-radius: var(--ir-radius-sm);
+  background: linear-gradient(100deg, #3b5bd0, #5b3a9a);
+  color: #fff;
+}
+
+.ir-net-banner span {
   font-size: 14px;
 }
 
-.net-profit-banner strong {
-  font-size: 25px;
+.ir-net-banner strong {
+  font-size: 24px;
 }
 
-/* Right Column */
+/* ---------- 8. Side panels ---------- */
 
-.income-right-column {
+.ir-side {
   display: flex;
+  min-width: 0;
   flex-direction: column;
-  gap: 20px;
+  gap: 24px;
 }
 
-.donut-wrapper {
-  padding: 20px;
+.ir-breakdown {
+  padding: 20px 24px 24px;
 }
 
-.donut-chart {
+.ir-donut {
+  position: relative;
   width: 180px;
   height: 180px;
-  margin: 0 auto 25px;
+  margin: 0 auto 20px;
   border-radius: 50%;
-  background: conic-gradient(
-    #4d75e8 0% 75%,
-    #12c78a 75% 89.2%,
-    #f5c33b 89.2% 94.6%,
-    #ef493f 94.6% 100%
-  );
-  position: relative;
 }
 
-.donut-chart::after {
-  content: "";
+.ir-donut::after {
   position: absolute;
-  width: 108px;
-  height: 108px;
-  background: white;
-  border-radius: 50%;
   top: 50%;
   left: 50%;
+  width: 108px;
+  height: 108px;
+  border-radius: 50%;
+  background: var(--ir-surface);
+  content: "";
   transform: translate(-50%, -50%);
 }
 
-.donut-legend {
+.ir-legend {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-  font-size: 13px;
-  color: #718096;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  font-size: 14px;
+  list-style: none;
 }
 
-.donut-legend span {
+.ir-legend li {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
 }
 
-.donut-blue { background: #4d75e8; }
-.donut-green { background: #12c78a; }
-.donut-yellow { background: #f5c33b; }
-.donut-red { background: #ef493f; }
-
-/* Expenses Breakdown */
-
-.expense-progress-list {
-  padding: 20px 23px;
+.ir-legend i {
+  width: 12px;
+  height: 12px;
+  flex: 0 0 auto;
+  border-radius: 3px;
 }
 
-.expense-progress-row {
+.ir-legend-name {
+  min-width: 0;
+  flex: 1;
+  color: var(--ir-text-body);
+  overflow-wrap: anywhere;
+}
+
+.ir-expense-list {
+  margin: 0;
+  padding: 20px 24px 24px;
+  list-style: none;
+}
+
+.ir-expense {
   display: grid;
-  grid-template-columns: 1.3fr 75px 1fr 38px;
+  grid-template-columns: minmax(0, 1.3fr) auto minmax(60px, 1fr) 44px;
   align-items: center;
-  gap: 10px;
-  margin-bottom: 23px;
-  font-size: 12px;
-}
-
-.expense-name {
-  color: #46546b;
-}
-
-.expense-amount,
-.expense-percent {
-  color: #718096;
-  text-align: right;
-}
-
-.expense-progress {
-  height: 7px;
-  border-radius: 10px;
-  background: #e5eaf1;
-  overflow: hidden;
-}
-
-.expense-progress-fill {
-  height: 100%;
-  border-radius: 10px;
-}
-
-.fill-0 { background: #4d75e8; }
-.fill-1 { background: #12c78a; }
-.fill-2 { background: #f5c33b; }
-.fill-3 { background: #ef493f; }
-.fill-4 { background: #9560d8; }
-
-/* Report Actions */
-
-.report-actions {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
   gap: 12px;
-  padding: 20px;
+  font-size: 14px;
 }
 
-.report-actions button {
-  padding: 14px 8px;
-  border-radius: 9px;
-  border: 1px solid #e0e6ef;
-  background: #fff;
-  color: #52627b;
-  cursor: pointer;
-  font-size: 13px;
-  font-weight: 600;
+.ir-expense-amount,
+.ir-expense-percent {
+  color: var(--ir-muted);
+  text-align: right;
+  white-space: nowrap;
 }
 
-.report-actions button:hover {
-  background: #f4f6ff;
-  border-color: #4d75e8;
+.ir-progress {
+  height: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #e5eaf1;
 }
 
-.report-actions .export-report-btn {
-  background: #4d75e8;
-  color: white;
-  border-color: #4d75e8;
+.ir-progress div {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--ir-brand-strong);
 }
 
-.report-actions .export-report-btn:hover {
-  background: #365bc9;
+/* ---------- 9. States ---------- */
+
+.ir-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 24px;
+  padding: 40px 16px;
+  border: 1px dashed var(--ir-border-input);
+  border-radius: var(--ir-radius);
+  background: var(--ir-surface);
+  text-align: center;
 }
 
+.ir-state h2 {
+  margin: 8px 0 0;
+  color: var(--ir-text);
+  font-size: 18px;
+}
 
+.ir-state p {
+  max-width: 420px;
+  margin: 0 0 12px;
+  color: var(--ir-muted);
+  font-size: 14px;
+}
 
+.ir-state-icon {
+  display: grid;
+  width: 56px;
+  height: 56px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--ir-brand-soft);
+  color: var(--ir-brand-strong);
+}
 
+.ir-state-error {
+  border-color: #f0b4b0;
+}
 
+.ir-state-error .ir-state-icon {
+  background: var(--ir-bad-bg);
+  color: var(--ir-bad-text);
+}
 
+@media (prefers-reduced-motion: reduce) {
+  .income-report-page * {
+    transition-duration: 0.01ms !important;
+  }
+}
 
-/* Printing */
+/* ---------- 10. Responsive ---------- */
+
+@container report (max-width: 900px) {
+  .ir-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ir-details {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 720px) {
+  .ir-content {
+    padding: 16px 16px calc(24px + env(safe-area-inset-bottom));
+  }
+
+  .ir-title-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
+
+  .ir-title-text h1 {
+    font-size: 22px;
+  }
+
+  .ir-title-actions {
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+  }
+
+  .ir-select {
+    width: 100%;
+    font-size: 16px; /* prevents iOS zoom on focus */
+  }
+
+  .ir-btn-group .ir-btn {
+    flex: 1;
+    padding: 10px 8px;
+  }
+
+  .ir-summary {
+    gap: 12px;
+  }
+
+  .ir-card {
+    min-height: 92px;
+    padding: 12px 16px;
+  }
+
+  .ir-card-value {
+    font-size: 20px;
+  }
+
+  .ir-panel-header {
+    padding: 14px 16px;
+  }
+
+  .ir-chart-scroll {
+    padding: 16px 16px 8px;
+  }
+
+  .ir-chart {
+    height: 260px;
+  }
+
+  .ir-note {
+    padding: 0 16px 14px;
+  }
+
+  .ir-statement-body,
+  .ir-breakdown {
+    padding: 16px;
+  }
+
+  .ir-expense-list {
+    padding: 16px;
+  }
+
+  .ir-expense {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 8px;
+  }
+
+  .ir-progress {
+    grid-column: 1 / 2;
+  }
+
+  .ir-expense-percent {
+    grid-column: 2 / 3;
+  }
+
+  .ir-net-banner strong {
+    font-size: 22px;
+  }
+}
+
+@media (max-width: 340px) {
+  .ir-summary {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ---------- 11. Print: only the income statement ---------- */
 
 @media print {
   body * {
     visibility: hidden !important;
   }
 
-  .statement-panel,
-  .statement-panel * {
+  .ir-statement,
+  .ir-statement * {
     visibility: visible !important;
+  }
+
+  .ir-content {
+    container-type: normal;
   }
 
   .income-report-page {
@@ -545,23 +764,23 @@
     inset: 0;
     width: 100%;
     min-height: 0;
-    background: white;
+    background: #fff;
     color: #000;
   }
 
-  .statement-panel {
+  .ir-statement {
     position: absolute;
     top: 0;
     left: 0;
     width: 100%;
-    background: white;
     border: 1px solid #e5eaf0;
     border-radius: 13px;
+    background: #fff;
     box-shadow: none;
     break-inside: avoid;
   }
 
-  .statement-panel .net-profit-banner {
+  .ir-net-banner {
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
